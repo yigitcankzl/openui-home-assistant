@@ -1,0 +1,566 @@
+/**
+ * The OpenUI Lovelace card. Ask in plain words; the model's OpenUI Lang streams in and is drawn
+ * with Home Assistant's own cards. Keep saves the program into this card's config, after which the
+ * card renders from it on every load with no model call.
+ */
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { mergeStatements, type ActionEvent, type OpenUIError } from "@openuidev/lang-core";
+import { TreeRenderer, type CardHelpers } from "../render/renderer";
+import { treeStyles } from "../render/styles";
+import { Session } from "../runtime/session";
+import { DEFAULT_DOMAINS, LIVE_TOOLS, createTools, type Hass, type ServiceCall } from "../runtime/tools";
+import { homeContext } from "../runtime/context";
+import { DEMOS, demoById, replay, type Recording } from "../runtime/demos";
+import { generate, type GenerateRequest } from "../runtime/model";
+import { keepProgram } from "./keep";
+import level1 from "../generated/conformance-level1.json";
+
+export interface OpenUICardConfig {
+  type: string;
+  title?: string;
+  /** The kept OpenUI Lang program. Present means: render it, no model call. */
+  program?: string;
+  /** A replay demo to play when the card loads without a program. */
+  demo?: string;
+  allowed_domains?: string[];
+  show_source?: boolean;
+}
+
+interface Stats {
+  statements: number;
+  reused: number;
+  ms: number;
+  frames: number;
+}
+
+const LIVE_THROTTLE_MS = 500;
+
+export class OpenUICard extends LitElement {
+  static properties = {
+    _config: { state: true },
+    _busy: { state: true },
+    _status: { state: true },
+    _stats: { state: true },
+    _source: { state: true },
+    _editing: { state: true },
+    _live: { state: true },
+  };
+
+  _config!: OpenUICardConfig;
+  _busy = false;
+  _status = "";
+  _stats: Stats = { statements: 0, reused: 0, ms: 0, frames: 0 };
+  _source = "";
+  _editing = false;
+  /** null until the first live request says whether a model is configured. */
+  _live: boolean | null = null;
+
+  private _hass?: Hass;
+  private helpers?: CardHelpers;
+  private session?: Session;
+  private renderer?: TreeRenderer;
+  /** The text the session renders: the program, or a program with a patch streaming onto it. */
+  private response = "";
+  private streaming = false;
+  /** The settled program (what Keep saves). */
+  private program = "";
+  private frameHandle = 0;
+  private liveTimer?: ReturnType<typeof setTimeout>;
+  private run = 0;
+  private cancel?: () => void;
+  /** The last live stream, kept for recording demos: [ms since previous chunk, text]. */
+  lastStream: Recording | null = null;
+
+  static getConfigElement() {
+    return document.createElement("openui-card-editor");
+  }
+
+  static getStubConfig(): Partial<OpenUICardConfig> {
+    return { demo: "evening" };
+  }
+
+  setConfig(config: OpenUICardConfig): void {
+    if (!config) throw new Error("Invalid configuration");
+    const previous = this._config;
+    this._config = config;
+    if (previous && previous.program === config.program && previous.demo === config.demo) return;
+    if (this.helpers) this.start();
+  }
+
+  set hass(hass: Hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) return;
+    this.refreshLive();
+    this.schedule();
+  }
+
+  get hass(): Hass | undefined {
+    return this._hass;
+  }
+
+  getCardSize(): number {
+    return Math.max(3, Math.ceil((this.renderRoot?.querySelector(".oui-screen")?.clientHeight ?? 150) / 50));
+  }
+
+  getGridOptions() {
+    return { columns: "full", min_columns: 6 };
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    void this.boot();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.cancel?.();
+    cancelAnimationFrame(this.frameHandle);
+    clearTimeout(this.liveTimer);
+    this.session?.dispose();
+    this.session = undefined;
+  }
+
+  private async boot(): Promise<void> {
+    const load = (window as unknown as { loadCardHelpers?: () => Promise<CardHelpers> }).loadCardHelpers;
+    this.helpers ??= load ? await load() : undefined;
+    if (!this.helpers) {
+      this._status = "This card needs Home Assistant's card helpers.";
+      return;
+    }
+    await this.updateComplete;
+    if (this.isConnected && !this.session) this.start();
+  }
+
+  /** A fresh session for this card's config: the kept program, a demo, or an empty screen. */
+  private start(): void {
+    this.cancel?.();
+    this.session?.dispose();
+    const screen = this.renderRoot.querySelector<HTMLElement>(".oui-screen");
+    if (!screen || !this.helpers) return;
+    this.renderer = new TreeRenderer(screen, () => this.schedule());
+    this.session = new Session({
+      tools: () => this.tools,
+      onAction: (event) => this.onAction(event),
+      onChange: () => this.schedule(),
+    });
+    this._stats = { statements: 0, reused: 0, ms: 0, frames: 0 };
+    this.program = this._config.program ?? "";
+    this.response = this.program;
+    this.streaming = false;
+    this._source = this.program;
+    this._editing = false;
+    this._status = "";
+    this.draw();
+    const demo = demoById(this._config.demo);
+    if (!this.program && demo) void this.playDemo(demo);
+  }
+
+  // ── Frames ──
+
+  private tools = createTools(() => this._hass, {
+    allowedDomains: undefined,
+    onServiceCall: (call) => this.onServiceCall(call),
+  });
+
+  private get allowedDomains(): string[] {
+    return this._config?.allowed_domains?.length ? this._config.allowed_domains : DEFAULT_DOMAINS;
+  }
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.has("_config")) {
+      this.tools = createTools(() => this._hass, {
+        allowedDomains: this.allowedDomains,
+        onServiceCall: (call) => this.onServiceCall(call),
+      });
+    }
+  }
+
+  /** At most one frame per animation frame, however fast chunks or state changes arrive. */
+  private schedule(): void {
+    if (this.frameHandle) return;
+    const tick = () => {
+      cancelAnimationFrame(this.frameHandle);
+      clearTimeout(timer);
+      this.frameHandle = 0;
+      this.draw();
+    };
+    // A hidden tab gets no animation frames; the timer keeps a stream moving there.
+    const timer = setTimeout(tick, 100);
+    this.frameHandle = requestAnimationFrame(tick);
+  }
+
+  private draw(): void {
+    if (!this.session || !this.renderer || !this.helpers) return;
+    const started = performance.now();
+    const frame = this.session.frame(this.response, this.streaming);
+    const drawn = this.renderer.render(frame.root, {
+      helpers: this.helpers,
+      hass: this._hass,
+      view: frame.view,
+      pending: frame.result?.meta.unresolved.length ?? 0,
+    });
+    const ms = performance.now() - started;
+    const frames = this._stats.frames + 1;
+    this._stats = {
+      statements: frame.result?.meta.statementCount ?? 0,
+      reused: this._stats.reused + drawn.reused,
+      ms: this._stats.ms + (ms - this._stats.ms) / frames,
+      frames,
+    };
+    if (this._config?.show_source || this.streaming) this._source = this.response;
+  }
+
+  /** State changed somewhere: refetch the queries that read `hass.states`, at most twice a second. */
+  private refreshLive(): void {
+    if (this.liveTimer || this.streaming || !this.session) return;
+    this.liveTimer = setTimeout(() => {
+      this.liveTimer = undefined;
+      const view = this.session?.runtime.render(this.response, false).view;
+      if (!view || !this.session) return;
+      const ids = this.session.queriesUsing(LIVE_TOOLS, view);
+      if (ids.length) view.queryManager.invalidate(ids);
+    }, LIVE_THROTTLE_MS);
+  }
+
+  // ── Streams ──
+
+  private begin(): number {
+    this.cancel?.();
+    this.run += 1;
+    this._busy = true;
+    this._status = "";
+    this._stats = { statements: 0, reused: 0, ms: 0, frames: 0 };
+    return this.run;
+  }
+
+  async playDemo(demo: Recording): Promise<void> {
+    const run = this.begin();
+    // A demo is a fresh program in a fresh session.
+    this.session?.dispose();
+    this.session = new Session({ tools: () => this.tools, onAction: (e) => this.onAction(e), onChange: () => this.schedule() });
+    this.program = "";
+    this.response = "";
+    this.streaming = true;
+    let cancelled = false;
+    this.cancel = () => (cancelled = true);
+    const done = await replay(demo, (text) => {
+      this.response += text;
+      this.schedule();
+    }, { cancelled: () => cancelled || run !== this.run });
+    if (!done) return;
+    this.finish(this.response);
+  }
+
+  /** Ask the model. With a program on screen this is an edit: the reply is a patch. */
+  async ask(prompt: string): Promise<void> {
+    if (!prompt.trim() || !this._hass) return;
+    const base = this.program;
+    await this.stream({ prompt, context: homeContext(this._hass, this.allowedDomains), program: base || undefined }, base);
+  }
+
+  private async stream(request: GenerateRequest, base: string, retried = false): Promise<void> {
+    const run = this.begin();
+    if (!base) {
+      this.session?.dispose();
+      this.session = new Session({ tools: () => this.tools, onAction: (e) => this.onAction(e), onChange: () => this.schedule() });
+    }
+    let reply = "";
+    const chunks: [number, string][] = [];
+    let last = performance.now();
+    this.streaming = true;
+    this.response = base;
+    this.schedule();
+    try {
+      const handle = generate(this._hass!, request, (text) => {
+        if (run !== this.run) return;
+        const now = performance.now();
+        chunks.push([Math.round(now - last), text]);
+        last = now;
+        reply += text;
+        // While a patch streams, later statements win over the program's, so the edit shows live.
+        this.response = base ? `${base}\n${reply}` : reply;
+        this.schedule();
+      });
+      this.cancel = handle.cancel;
+      const model = await handle.done;
+      if (run !== this.run) return;
+      this._live = true;
+      this.lastStream = { id: "live", title: request.prompt, prompt: request.prompt, source: model, chunks };
+    } catch (error) {
+      if (run !== this.run) return;
+      const message = error instanceof Error ? error.message : String(error);
+      if (/No model configured/i.test(message)) this._live = false;
+      this.streaming = false;
+      this.response = base;
+      this._busy = false;
+      this._status = message;
+      this.schedule();
+      return;
+    }
+    const program = base ? mergeStatements(base, reply) : reply;
+    const errors = this.finish(program);
+    // Self-heal: lang-core's errors go back to the model once, as an edit of what it wrote.
+    if (errors.length && !retried) {
+      this._status = `Fixing ${errors.length} error${errors.length > 1 ? "s" : ""}…`;
+      await this.stream(
+        { ...request, program, errors: errors.map(({ code, statementId, message, hint }) => ({ code, statementId, message, hint })) },
+        program,
+        true,
+      );
+    }
+  }
+
+  /** The stream ended: settle the program and return the errors a model should fix. */
+  private finish(program: string): OpenUIError[] {
+    this.streaming = false;
+    this.program = program;
+    this.response = program;
+    this._busy = false;
+    this._source = program;
+    this.cancel = undefined;
+    this.draw();
+    // The commit after the final render reports errors; draw once more to collect them.
+    this.draw();
+    return (this.session?.errors ?? []).filter((error) => error.severity !== "warning" && error.source !== "query");
+  }
+
+  // ── Actions, toasts, Keep ──
+
+  private onAction(event: ActionEvent): void {
+    if (event.type === "open_url") {
+      window.open(String(event.params?.url ?? ""), "_blank", "noopener");
+    } else if (event.type === "CopyToClipboard") {
+      void navigator.clipboard?.writeText(String(event.params?.text ?? ""));
+      this.toast("Copied to the clipboard");
+    } else if (event.type === "continue_conversation") {
+      const context = event.params?.context;
+      const message = context === undefined ? event.humanFriendlyMessage : `${event.humanFriendlyMessage}\n(context: ${JSON.stringify(context)})`;
+      if (this._live === false) this.toast(`Asked: "${event.humanFriendlyMessage}". Connect a model to answer follow-ups.`);
+      else void this.ask(message);
+    }
+  }
+
+  private onServiceCall({ domain, service, data }: ServiceCall): void {
+    const target = data.entity_id ? ` → ${[data.entity_id].flat().join(", ")}` : "";
+    this.toast(`Called ${domain}.${service}${target}`);
+  }
+
+  private toast(message: string): void {
+    this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
+  }
+
+  async keep(): Promise<void> {
+    if (!this._hass || !this.program) return;
+    try {
+      const next = await keepProgram(this._hass, this._config, this.program);
+      this._config = next;
+      this._editing = false;
+      this.toast("Kept. This card now renders its saved program, with no model call.");
+    } catch (error) {
+      void navigator.clipboard?.writeText(this.program);
+      this._status = `${error instanceof Error ? error.message : String(error)} The program was copied to the clipboard.`;
+    }
+  }
+
+  // ── Chrome ──
+
+  private submit(event: Event): void {
+    event.preventDefault();
+    const field = this.renderRoot.querySelector<HTMLInputElement>(".prompt-input");
+    const prompt = field?.value ?? "";
+    if (field) field.value = "";
+    void this.ask(prompt);
+  }
+
+  protected render() {
+    const kept = Boolean(this._config?.program) && this.program === this._config.program;
+    const showPrompt = !kept || this._editing;
+    const s = this._stats;
+    return html`
+      ${showPrompt ? this.renderPrompt() : nothing}
+      <div class="oui-screen"></div>
+      <div class="footer">
+        <span class="counter" title="Statements parsed · card elements reused across frames · average ms per frame">
+          ${kept ? "Saved program · no model call · " : ""}${s.statements} statements · ${s.reused} reused · ${s.ms.toFixed(1)} ms/frame
+        </span>
+        <span class="spacer"></span>
+        ${this._config?.show_source || this._source
+          ? html`<details class="source">
+              <summary>OpenUI Lang</summary>
+              <pre>${this._source}</pre>
+            </details>`
+          : nothing}
+        ${kept && !this._editing
+          ? html`<ha-button appearance="plain" size="s" @click=${() => (this._editing = true)}>Edit</ha-button>`
+          : html`<ha-button size="s" appearance="filled" ?disabled=${this._busy || !this.program || kept} @click=${() => this.keep()}>Keep</ha-button>`}
+      </div>
+      ${this._config?.demo === "tour" && this.program && !this._busy ? this.renderConformance() : nothing}
+    `;
+  }
+
+  private renderPrompt() {
+    return html`
+      <ha-card class="prompt">
+        <div class="head">
+          <span class="title">${this._config?.title ?? "OpenUI"}</span>
+          ${this._live === true ? html`<span class="badge live">Live model</span>` : nothing}
+          ${this._live === false ? html`<span class="badge">Replay only</span>` : nothing}
+        </div>
+        <form @submit=${this.submit}>
+          <input
+            class="prompt-input"
+            placeholder=${this.program ? "Change this screen… e.g. add the kitchen lights" : "Ask for a screen… e.g. set up evening mode for the living room"}
+            ?disabled=${this._busy}
+            aria-label="Ask OpenUI"
+          />
+          <ha-button type="submit" ?loading=${this._busy} @click=${this.submit}>${this.program ? "Change" : "Ask"}</ha-button>
+        </form>
+        <div class="demos">
+          <span class="hint">Replay:</span>
+          ${DEMOS.map(
+            (demo) => html`<button class="chip" ?disabled=${this._busy} @click=${() => this.playDemo(demo)}>${demo.title}</button>`,
+          )}
+        </div>
+        ${this._status ? html`<div class="status">${this._status}</div>` : nothing}
+      </ha-card>
+    `;
+  }
+
+  private renderConformance() {
+    return html`<div class="conformance">
+      Spec conformance (stamped by npm run conformance): level 1 ${level1.passed}/${level1.passed + level1.failed}
+    </div>`;
+  }
+
+  static styles = [
+    treeStyles,
+    css`
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: var(--vertical-stack-card-gap, 8px);
+      }
+      .prompt {
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .title {
+        font-size: var(--ha-font-size-xl, 20px);
+        font-weight: var(--ha-font-weight-normal, 400);
+        color: var(--primary-text-color);
+        flex: 1;
+      }
+      .badge {
+        font-size: var(--ha-font-size-s, 12px);
+        padding: 2px 8px;
+        border-radius: 10px;
+        color: var(--secondary-text-color);
+        background: var(--secondary-background-color);
+      }
+      .badge.live {
+        color: var(--success-color);
+        background: color-mix(in srgb, var(--success-color, #43a047) 15%, transparent);
+      }
+      form {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .prompt-input {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: var(--ha-font-size-m, 14px);
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 20px;
+        border: 1px solid var(--divider-color);
+        background: var(--secondary-background-color);
+        color: var(--primary-text-color);
+        outline: none;
+      }
+      .prompt-input:focus {
+        border-color: var(--primary-color);
+      }
+      .demos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .hint {
+        color: var(--secondary-text-color);
+        font-size: var(--ha-font-size-s, 12px);
+      }
+      .chip {
+        font: inherit;
+        font-size: var(--ha-font-size-s, 12px);
+        height: 28px;
+        padding: 0 12px;
+        border-radius: 14px;
+        border: 1px solid var(--divider-color);
+        background: transparent;
+        color: var(--primary-text-color);
+        cursor: pointer;
+      }
+      .chip:hover:not(:disabled) {
+        background: var(--secondary-background-color);
+      }
+      .chip:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .status {
+        color: var(--secondary-text-color);
+        font-size: var(--ha-font-size-s, 12px);
+      }
+      .footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 0 4px;
+        color: var(--secondary-text-color);
+        font-size: var(--ha-font-size-s, 12px);
+      }
+      .counter {
+        font-variant-numeric: tabular-nums;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .source {
+        width: 100%;
+        order: 10;
+      }
+      .source summary {
+        cursor: pointer;
+      }
+      .source pre {
+        margin: 6px 0 0;
+        padding: 10px 12px;
+        max-height: 320px;
+        overflow: auto;
+        border-radius: 8px;
+        background: var(--secondary-background-color);
+        color: var(--primary-text-color);
+        font-size: 12px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .conformance {
+        padding: 0 4px;
+        color: var(--secondary-text-color);
+        font-size: var(--ha-font-size-s, 12px);
+      }
+    `,
+  ];
+}
