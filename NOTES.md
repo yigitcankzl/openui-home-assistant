@@ -28,3 +28,61 @@
   `ha-input`, `ha-select` (`options`, `selected` event), `ha-button` (webawesome: `appearance`, `variant`),
   `ha-assist-chip`. The renderer uses an HA element when `customElements.get(tag)` has it and a themed fallback
   otherwise.
+
+## Findings in a real Home Assistant (2026.12.2)
+
+- **Service worker reload.** A fresh browser profile is reloaded by HA's service worker a few seconds after the first
+  load, which reset the card in the middle of a stream. The Playwright scripts open pages with
+  `serviceWorkers: "block"`. Real users are not affected after their first visit.
+- **`http:` in configuration.yaml.** HA 2026.12 shows "Confirm new HTTP server configuration" and reverts the block if
+  nobody confirms. The demo config has no `http:` block; the hosting plan below says what to confirm.
+- **`ll-rebuild`.** HA's error and lazy cards fire `ll-rebuild`; if it bubbles out, Lovelace rebuilds the whole
+  OpenUI card. The renderer stops it and replaces only that one card.
+- **Half-streamed entity ids.** `Entity("light.` would build a tile card with an empty entity, which throws
+  "Specify an entity". A card is held back (a small skeleton in its place) until its entity id is well-formed and
+  either exists or its statement is complete.
+- **Demo areas.** The demo integration creates areas but leaves entities unassigned; areas have to be set on the
+  devices (`config/device_registry/update`). `demo/setup.py` does that, and imports a week of hourly statistics for
+  `sensor.total_energy_kwh` and `sensor.outside_temperature`, because a fresh recorder has none.
+- **Prompt cache.** The integration reads the prompt files once per process. After `npm run prompt`, restart HA.
+
+## Model behaviour (qwen3-next-80b-instruct)
+
+- Asked "what's on", it first called `homeassistant.turn_off` (outside the allowlist, refused with a toast) and listed
+  sensors and update entities. The prompt now says to query controllable domains and to use one Mutation per domain,
+  and `get_states` takes a list of domains. The recorded demo uses one Query, two `@Filter`s and two Mutations.
+- lang-core's generated "Interactive Filters" and "Forms" sections use its chat library's signatures
+  (`FormControl`, `Input` with a type argument). `systemPrompt()` swaps those two sections for ones written with this
+  library's signatures; everything else is lang-core's output.
+- The four demos are unedited model output. Prompts are in each `demos/*.json`.
+
+## Replay by default
+
+The card's stub config plays the Evening mode replay, so a new card shows something without a key. A live model is
+used only when the integration has settings (config entry or `OPENUI_LLM_*` env vars); the badge says "Live model" or
+"Replay only".
+
+## Hosting plan (not deployed)
+
+Target: `openui-ha.yigitcankzl.dev` → Caddy on the existing EC2 host → the demo container on `127.0.0.1:8123`.
+
+```caddyfile
+openui-ha.yigitcankzl.dev {
+  reverse_proxy 127.0.0.1:8123
+}
+```
+
+Caddy proxies websockets as is. Home Assistant needs, in `configuration.yaml`:
+
+```yaml
+http:
+  use_x_forwarded_for: true
+  trusted_proxies: [127.0.0.1, ::1]
+```
+
+On 2026.12 this triggers the "Confirm new HTTP server configuration" dialog once; confirm it in the UI within the
+timeout or it is reverted. For a public demo, do not use `trusted_networks` with `allow_bypass_login` for the whole
+internet: either a read-only non-admin demo user whose password is in the submission (Keep then shows its "copied to
+clipboard" fallback, because saving a dashboard needs admin), or replay-only with no model settings so nobody spends
+the key. Bind the container port to `127.0.0.1:8123:8123` so only Caddy reaches it. DNS: an A record in Cloudflare,
+grey cloud.

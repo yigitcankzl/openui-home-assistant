@@ -44,6 +44,24 @@ For a live model, copy `demo/model.env.example` to `demo/model.env` and fill in 
 and key, then `docker compose -f demo/docker-compose.yml up -d` again. The key stays on the server.
 `docker compose -f demo/docker-compose.yml down` stops it.
 
+## Screenshots
+
+From the Docker demo (Home Assistant 2026.12.2), taken by `scripts/shoot.cjs` and `scripts/shoot-picker.cjs`.
+
+| | |
+| --- | --- |
+| ![Evening mode, mid-stream: finished cards above, one skeleton below](docs/shots/evening-2-mid.png) | ![Evening mode, dark theme](docs/shots/evening-dark-3-done.png) |
+| Mid-stream: finished cards stay put, one skeleton waits below | The same screen in the dark theme, colours from theme variables only |
+| ![What's on, after Turn all off](docs/shots/whats-on-4-after-click.png) | ![Energy this week](docs/shots/energy-3-done.png) |
+| What's on, after **Turn all off**: two real service calls, the Query refetched by itself | Energy this week: statistics through `get_history`, a `history-graph` card, a table per day |
+| ![Spec tour](docs/shots/tour-3-done.png) | ![Kept program after reload](docs/shots/evening-4-kept-reload.png) |
+| Spec tour: Form, `$room` bound to `ha-select`, `@Filter`, `@Each` of tiles, `@Reset`, `@Run`, conformance stamp | After **Keep** and a reload: rendered from the card config, no model call |
+| ![The card picker](docs/shots/card-picker.png) | ![The visual editor](docs/shots/card-editor.png) |
+| The card picker entry with its live preview | The visual editor: replay demo and the service-domain allowlist |
+
+The four replay demos in `demos/` are real streams from a live model (`qwen3-next-80b-instruct`, through the
+integration), recorded with `scripts/record.cjs` and replayed with their original chunk timing.
+
 ## Install in your Home Assistant
 
 ### HACS (custom repository)
