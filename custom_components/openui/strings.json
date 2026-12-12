@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "OpenUI model",
+        "description": "Any OpenAI-compatible chat completions endpoint works. The key stays on this server; the dashboard card never sees it.",
+        "data": {
+          "base_url": "Base URL",
+          "model": "Model",
+          "api_key": "API key"
+        },
+        "data_description": {
+          "base_url": "Endpoint root, for example https://api.openai.com/v1. /chat/completions is appended.",
+          "model": "Model name sent to the endpoint.",
+          "api_key": "Sent as a Bearer token."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "The base URL must start with http:// or https://."
+    },
+    "abort": {
+      "already_configured": "OpenUI is already configured.",
+      "single_instance_allowed": "OpenUI is already configured."
+    }
+  }
+}
