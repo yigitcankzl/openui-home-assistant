@@ -43,7 +43,11 @@
   either exists or its statement is complete.
 - **Demo areas.** The demo integration creates areas but leaves entities unassigned; areas have to be set on the
   devices (`config/device_registry/update`). `demo/setup.py` does that, and imports a week of hourly statistics for
-  `sensor.total_energy_kwh` and `sensor.outside_temperature`, because a fresh recorder has none.
+  `sensor.home_energy_meter` and `sensor.outside_temperature`, because a fresh recorder has none.
+- **Energy statistics.** The recorder builds hourly sums from its own 5-minute chain, which starts at the sensor's
+  live state, not at imported hours. With the demo integration's `sensor.total_energy_kwh` (state 0) that gave a
+  negative last day (-83 kWh) and a drop to 0 at the end of the chart. The demo now uses a template meter with a fixed
+  reading, excluded from the recorder, whose imported week ends at that reading; the demo sensor is hidden.
 - **Prompt cache.** The integration reads the prompt files once per process. After `npm run prompt`, restart HA.
 
 ## Model behaviour (qwen3-next-80b-instruct)

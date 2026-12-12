@@ -23,6 +23,22 @@ default_config:
 # Fake lights, climate, covers, sensors and energy statistics.
 demo:
 
+# A household energy meter with a fixed reading. Its history is the week of statistics demo/setup.py
+# imports, ending at this reading; recording it too would restart the hourly sums and break per-day numbers.
+template:
+  - sensor:
+      - name: Home energy meter
+        unique_id: openui_demo_home_energy_meter
+        state: "4180.0"
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+
+recorder:
+  exclude:
+    entities:
+      - sensor.home_energy_meter
+
 # Serves the card's JS, registers it on every dashboard, and streams model answers.
 openui:
 

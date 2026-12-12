@@ -54,8 +54,9 @@ Real HA checks (Docker, HA 2026.12.2, frontend 20261125):
 | vitest `test/render.test.ts` | 5 |
 | vitest `test/stream.test.ts` | 4 |
 | vitest `test/card.test.ts` | 8 |
+| vitest `test/tools.test.ts` | 1 |
 | vitest `test/conformance.test.ts` | 67 (55 renderer + 12 level 2) |
-| **TypeScript total** | **84 passed** |
+| **TypeScript total** | **85 passed** |
 | pytest `tests/test_websocket.py` (fake upstream, fake hass) | **12 passed** |
 
 No test touches the network. `tsc --noEmit` is clean.
@@ -69,7 +70,7 @@ No test touches the network. `tsc --noEmit` is clean.
 | `evening-dark-1-start.png`, `evening-dark-2-mid.png`, `evening-dark-3-done.png` | Same in the dark theme |
 | `whats-on-1-start.png`, `whats-on-2-mid.png`, `whats-on-3-done.png` | What's on replay |
 | `whats-on-4-after-click.png` | After Turn All Off: lights off, service toasts |
-| `energy-1-start.png`, `energy-2-mid.png`, `energy-3-done.png` | Energy this week: Metric, Tag, history-graph, per-day Table |
+| `energy-1-start.png`, `energy-2-mid.png`, `energy-3-done.png` | Energy this week: Metric, history-graph, per-day Table |
 | `tour-1-start.png`, `tour-2-mid.png`, `tour-3-done.png` | Spec tour: Form, `ha-input`, `ha-select` bound to `$room`, `@Filter`, `@Each` tiles, `@Reset`, `@Run`, conformance stamp |
 | `record-whats-on.png`, `record-energy.png`, `record-tour.png` | Live prompts typed into the card, streamed from the live model |
 | `card-picker.png`, `card-editor.png` | Card picker entry with preview; visual editor |
@@ -102,7 +103,7 @@ Colours come only from theme variables.
 ```sh
 npm install --no-audit --no-fund
 npm run typecheck                    # tsc --noEmit
-npm test                             # vitest, 84 tests
+npm test                             # vitest, 85 tests
 npm run conformance                  # level 1 59/59, renderer 55/55, level 2 12/12
 npm run prompt                       # regenerate system_prompt*.txt (restart HA afterwards)
 npm run build                        # custom_components/openui/www/openui-card.js

@@ -39,10 +39,18 @@ async def wait_ready(session: aiohttp.ClientSession) -> list:
         await asyncio.sleep(2)
 
 
+# A template sensor with a fixed reading (configuration.yaml), not recorded, so its history is exactly this week.
+METER = "sensor.home_energy_meter"
+METER_READING = 4180.0
+# The demo integration's own energy sensor would be a second, empty meter for the model to pick.
+HIDDEN = ["sensor.total_energy_kwh"]
+
+
 def week_of_statistics() -> list[dict]:
-    """A week of hourly statistics so the energy and history demos have something to show."""
+    """Eight days of hourly statistics so the energy and history demos have something to show."""
     end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
-    hours = [end - timedelta(hours=h) for h in range(24 * 7, -1, -1)]
+    # Eight days, so a seven-day window always has a day before it to count from.
+    hours = [end - timedelta(hours=h) for h in range(24 * 8, -1, -1)]
     energy, total = [], 0.0
     temperature = []
     for i, start in enumerate(hours):
@@ -50,13 +58,16 @@ def week_of_statistics() -> list[dict]:
         # Evenings and mornings use more; a steady base load the rest of the time.
         use = 0.25 + (0.9 if 17 <= local <= 22 else 0.5 if 6 <= local <= 8 else 0.0) + 0.15 * math.sin(i)
         total += round(use, 3)
-        energy.append({"start": start.isoformat(), "state": round(total, 3), "sum": round(total, 3)})
+        energy.append({"start": start.isoformat(), "used": round(total, 3)})
         mean = 9 + 5 * math.sin((local - 9) / 24 * 2 * math.pi) + math.sin(i / 7)
         temperature.append({"start": start.isoformat(), "mean": round(mean, 1), "min": round(mean - 0.6, 1), "max": round(mean + 0.6, 1)})
+    # The meter reads METER_READING now, so the week ends where its live state is.
+    for row in energy:
+        row["state"] = row["sum"] = round(METER_READING - total + row.pop("used"), 3)
     return [
         {
             "type": "recorder/import_statistics",
-            "metadata": {"statistic_id": "sensor.total_energy_kwh", "source": "recorder", "name": None, "unit_of_measurement": "kWh", "has_mean": False, "mean_type": 0, "has_sum": True, "unit_class": "energy"},
+            "metadata": {"statistic_id": METER, "source": "recorder", "name": None, "unit_of_measurement": "kWh", "has_mean": False, "mean_type": 0, "has_sum": True, "unit_class": "energy"},
             "stats": energy,
         },
         {
@@ -96,6 +107,8 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
                 device = (registry.get(entity_id) or {}).get("device_id")
                 if device:
                     await ws.call({"type": "config/device_registry/update", "device_id": device, "area_id": area})
+        for entity_id in HIDDEN:
+            await ws.call({"type": "config/entity_registry/update", "entity_id": entity_id, "hidden_by": "user"})
         for message in week_of_statistics():
             await ws.call(message)
         await ws.call(
