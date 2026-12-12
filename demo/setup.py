@@ -43,6 +43,13 @@ async def wait_ready(session: aiohttp.ClientSession) -> list:
 METER = "sensor.home_energy_meter"
 METER_READING = 4180.0
 # The demo integration's own energy sensor would be a second, empty meter for the model to pick.
+# Friendlier names than the demo platform's ("Hvac", "Living Room RGBWW Lights").
+NAMES = {
+    "climate.hvac": "Thermostat",
+    "light.living_room_rgbww_lights": "Living Room Lamp",
+    "light.entrance_color_white_lights": "Entrance Lights",
+    "light.office_rgbw_lights": "Office Lights",
+}
 HIDDEN = ["sensor.total_energy_kwh"]
 
 
@@ -107,6 +114,11 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
                 device = (registry.get(entity_id) or {}).get("device_id")
                 if device:
                     await ws.call({"type": "config/device_registry/update", "device_id": device, "area_id": area})
+        # Entities named after their device show the device's name: rename the device.
+        for entity_id, name in NAMES.items():
+            device = (registry.get(entity_id) or {}).get("device_id")
+            if device:
+                await ws.call({"type": "config/device_registry/update", "device_id": device, "name_by_user": name})
         for entity_id in HIDDEN:
             await ws.call({"type": "config/entity_registry/update", "entity_id": entity_id, "hidden_by": "user"})
         for message in week_of_statistics():
@@ -123,6 +135,8 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
             }
         )
         await ws.call({"type": "lovelace/config/save", "url_path": DASHBOARD, "config": dashboard})
+        # The theme only has a dark mode, so making it the default theme opens every browser in dark.
+        await ws.call({"type": "call_service", "domain": "frontend", "service": "set_theme", "service_data": {"name": "OpenUI Midnight"}})
         # Open the OpenUI dashboard first, for every user.
         await ws.call({"type": "frontend/set_system_data", "key": "core", "value": {"default_panel": DASHBOARD}})
 

@@ -20,6 +20,39 @@ homeassistant:
 
 default_config:
 
+# The demo's look: a native Home Assistant theme (demo/setup.py makes it the default, dark).
+# Every card on the dashboard, OpenUI's included, takes it from these variables.
+frontend:
+  themes:
+    OpenUI Midnight:
+      modes:
+        dark:
+          primary-color: "#4fc3f7"
+          accent-color: "#ffb74d"
+          primary-background-color: "#0a0f1c"
+          secondary-background-color: "#151c2e"
+          lovelace-background: "radial-gradient(1100px 620px at 92% -12%, rgba(79,195,247,0.16), transparent 62%), radial-gradient(900px 560px at -8% 112%, rgba(255,183,77,0.10), transparent 60%), #0a0f1c"
+          card-background-color: "#121a2c"
+          ha-card-background: "rgba(20, 28, 47, 0.78)"
+          ha-card-border-radius: "18px"
+          ha-card-border-width: "1px"
+          ha-card-border-color: "rgba(255, 255, 255, 0.07)"
+          ha-card-box-shadow: "0 12px 32px rgba(0, 0, 0, 0.32)"
+          primary-text-color: "#e9edf6"
+          secondary-text-color: "#8e98b0"
+          disabled-text-color: "#5a6378"
+          divider-color: "rgba(255, 255, 255, 0.08)"
+          app-header-background-color: "#0a0f1c"
+          app-header-text-color: "#e9edf6"
+          app-header-border-bottom: "1px solid rgba(255, 255, 255, 0.06)"
+          sidebar-background-color: "#0c1222"
+          sidebar-selected-background-color: "rgba(79, 195, 247, 0.14)"
+          sidebar-selected-icon-color: "#4fc3f7"
+          sidebar-selected-text-color: "#4fc3f7"
+          input-fill-color: "rgba(255, 255, 255, 0.05)"
+          mdc-text-field-fill-color: "rgba(255, 255, 255, 0.05)"
+          state-icon-color: "#8e98b0"
+
 # Fake lights, climate, covers, sensors and energy statistics.
 demo:
 

@@ -409,6 +409,7 @@ export class OpenUICard extends LitElement {
     return html`
       <ha-card class="prompt">
         <div class="head">
+          <ha-icon class="spark" icon="mdi:creation"></ha-icon>
           <span class="title">${this._config?.title ?? "OpenUI"}</span>
           ${this._live === true ? html`<span class="badge live">Live model</span>` : nothing}
           ${this._live === false ? html`<span class="badge">Replay only</span>` : nothing}
@@ -455,10 +456,17 @@ export class OpenUICard extends LitElement {
         gap: var(--vertical-stack-card-gap, 8px);
       }
       .prompt {
-        padding: 12px 16px;
+        padding: 18px 20px 16px;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 14px;
+        background:
+          radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--primary-color) 14%, transparent), transparent 55%),
+          var(--ha-card-background, var(--card-background-color));
+      }
+      .spark {
+        --mdc-icon-size: 22px;
+        color: var(--primary-color);
       }
       .head {
         display: flex;
@@ -467,7 +475,8 @@ export class OpenUICard extends LitElement {
       }
       .title {
         font-size: var(--ha-font-size-xl, 20px);
-        font-weight: var(--ha-font-weight-normal, 400);
+        font-weight: var(--ha-font-weight-medium, 500);
+        letter-spacing: -0.01em;
         color: var(--primary-text-color);
         flex: 1;
       }
@@ -492,16 +501,24 @@ export class OpenUICard extends LitElement {
         min-width: 0;
         font: inherit;
         font-size: var(--ha-font-size-m, 14px);
-        height: 40px;
-        padding: 0 16px;
-        border-radius: 20px;
+        height: 48px;
+        padding: 0 20px;
+        border-radius: 24px;
         border: 1px solid var(--divider-color);
-        background: var(--secondary-background-color);
+        background: var(--input-fill-color, var(--secondary-background-color));
         color: var(--primary-text-color);
         outline: none;
+        transition: border-color 150ms, box-shadow 150ms;
+      }
+      .prompt-input::placeholder {
+        color: var(--secondary-text-color);
       }
       .prompt-input:focus {
         border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 22%, transparent);
+      }
+      .ask ha-button {
+        --ha-button-height: 48px;
       }
       .demos {
         display: flex;
@@ -516,16 +533,17 @@ export class OpenUICard extends LitElement {
       .chip {
         font: inherit;
         font-size: var(--ha-font-size-s, 12px);
-        height: 28px;
-        padding: 0 12px;
-        border-radius: 14px;
-        border: 1px solid var(--divider-color);
-        background: transparent;
+        height: 30px;
+        padding: 0 14px;
+        border-radius: 15px;
+        border: 1px solid color-mix(in srgb, var(--primary-color) 28%, transparent);
+        background: color-mix(in srgb, var(--primary-color) 8%, transparent);
         color: var(--primary-text-color);
         cursor: pointer;
+        transition: background 150ms;
       }
       .chip:hover:not(:disabled) {
-        background: var(--secondary-background-color);
+        background: color-mix(in srgb, var(--primary-color) 18%, transparent);
       }
       .chip:disabled {
         opacity: 0.5;
@@ -540,9 +558,10 @@ export class OpenUICard extends LitElement {
         flex-wrap: wrap;
         align-items: center;
         gap: 8px;
-        padding: 0 4px;
+        padding: 0 6px;
         color: var(--secondary-text-color);
         font-size: var(--ha-font-size-s, 12px);
+        opacity: 0.85;
       }
       .counter {
         font-variant-numeric: tabular-nums;

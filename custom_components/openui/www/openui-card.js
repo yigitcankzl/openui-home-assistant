@@ -546,7 +546,7 @@ class Vo extends Error {
 }
 (Dr = globalThis).__zod_globalConfig ?? (Dr.__zod_globalConfig = {});
 const rr = globalThis.__zod_globalConfig;
-function _e(e) {
+function ve(e) {
   return rr;
 }
 function Wo(e) {
@@ -831,7 +831,7 @@ function qe(e, t) {
 function At(e) {
   return typeof e == "string" ? e : e?.message;
 }
-function ve(e, t, n) {
+function _e(e, t, n) {
   const r = e.message ? e.message : At(e.inst?._zod.def?.error?.(e)) ?? At(t?.error?.(e)) ?? At(n.customError?.(e)) ?? At(n.localeError?.(e)) ?? "Invalid input", { inst: o, continue: s, input: i, ...a } = e;
   return a.path ?? (a.path = []), a.message = r, t?.reportInput && (a.input = i), a;
 }
@@ -894,7 +894,7 @@ const cr = (e) => (t, n, r, o) => {
   if (i instanceof Promise)
     throw new Ve();
   if (i.issues.length) {
-    const a = new (o?.Err ?? e)(i.issues.map((c) => ve(c, s, _e())));
+    const a = new (o?.Err ?? e)(i.issues.map((c) => _e(c, s, ve())));
     throw Ho(a, o?.callee), a;
   }
   return i.value;
@@ -902,7 +902,7 @@ const cr = (e) => (t, n, r, o) => {
   const s = r ? { ...r, async: !0 } : { async: !0 };
   let i = t._zod.run({ value: n, issues: [] }, s);
   if (i instanceof Promise && (i = await i), i.issues.length) {
-    const a = new (o?.Err ?? e)(i.issues.map((c) => ve(c, s, _e())));
+    const a = new (o?.Err ?? e)(i.issues.map((c) => _e(c, s, ve())));
     throw Ho(a, o?.callee), a;
   }
   return i.value;
@@ -912,19 +912,19 @@ const cr = (e) => (t, n, r, o) => {
     throw new Ve();
   return s.issues.length ? {
     success: !1,
-    error: new (e ?? Go)(s.issues.map((i) => ve(i, o, _e())))
+    error: new (e ?? Go)(s.issues.map((i) => _e(i, o, ve())))
   } : { success: !0, data: s.value };
 }, ya = /* @__PURE__ */ on(Yo), sn = (e) => async (t, n, r) => {
   const o = r ? { ...r, async: !0 } : { async: !0 };
   let s = t._zod.run({ value: n, issues: [] }, o);
   return s instanceof Promise && (s = await s), s.issues.length ? {
     success: !1,
-    error: new e(s.issues.map((i) => ve(i, o, _e())))
+    error: new e(s.issues.map((i) => _e(i, o, ve())))
   } : { success: !0, data: s.value };
-}, ba = /* @__PURE__ */ sn(Yo), _a = (e) => (t, n, r) => {
+}, ba = /* @__PURE__ */ sn(Yo), va = (e) => (t, n, r) => {
   const o = r ? { ...r, direction: "backward" } : { direction: "backward" };
   return cr(e)(t, n, o);
-}, va = (e) => (t, n, r) => cr(e)(t, n, r), wa = (e) => async (t, n, r) => {
+}, _a = (e) => (t, n, r) => cr(e)(t, n, r), wa = (e) => async (t, n, r) => {
   const o = r ? { ...r, direction: "backward" } : { direction: "backward" };
   return ur(e)(t, n, o);
 }, $a = (e) => async (t, n, r) => ur(e)(t, n, r), Sa = (e) => (t, n, r) => {
@@ -1419,9 +1419,9 @@ const fc = {
   t.pattern ?? (t.pattern = ja), L.init(e, t);
 }), bc = /* @__PURE__ */ m("$ZodCUID", (e, t) => {
   t.pattern ?? (t.pattern = Ea), L.init(e, t);
-}), _c = /* @__PURE__ */ m("$ZodCUID2", (e, t) => {
+}), vc = /* @__PURE__ */ m("$ZodCUID2", (e, t) => {
   t.pattern ?? (t.pattern = za), L.init(e, t);
-}), vc = /* @__PURE__ */ m("$ZodULID", (e, t) => {
+}), _c = /* @__PURE__ */ m("$ZodULID", (e, t) => {
   t.pattern ?? (t.pattern = Ta), L.init(e, t);
 }), wc = /* @__PURE__ */ m("$ZodXID", (e, t) => {
   t.pattern ?? (t.pattern = Ia), L.init(e, t);
@@ -1712,47 +1712,47 @@ const Lc = /* @__PURE__ */ m("$ZodObject", (e, t) => {
       g[T] = `key_${A++}`;
     f.write("const newResult = {};");
     for (const T of h.keys) {
-      const S = g[T], v = Lr(T), C = p[T], q = C?._zod?.optin === "optional", de = C?._zod?.optout === "optional";
+      const S = g[T], _ = Lr(T), C = p[T], q = C?._zod?.optin === "optional", de = C?._zod?.optout === "optional";
       f.write(`const ${S} = ${b(T)};`), q && de ? f.write(`
         if (${S}.issues.length) {
-          if (${v} in input) {
+          if (${_} in input) {
             payload.issues = payload.issues.concat(${S}.issues.map(iss => ({
               ...iss,
-              path: iss.path ? [${v}, ...iss.path] : [${v}]
+              path: iss.path ? [${_}, ...iss.path] : [${_}]
             })));
           }
         }
         
         if (${S}.value === undefined) {
-          if (${v} in input) {
-            newResult[${v}] = undefined;
+          if (${_} in input) {
+            newResult[${_}] = undefined;
           }
         } else {
-          newResult[${v}] = ${S}.value;
+          newResult[${_}] = ${S}.value;
         }
         
       `) : q ? f.write(`
         if (${S}.issues.length) {
           payload.issues = payload.issues.concat(${S}.issues.map(iss => ({
             ...iss,
-            path: iss.path ? [${v}, ...iss.path] : [${v}]
+            path: iss.path ? [${_}, ...iss.path] : [${_}]
           })));
         }
         
         if (${S}.value === undefined) {
-          if (${v} in input) {
-            newResult[${v}] = undefined;
+          if (${_} in input) {
+            newResult[${_}] = undefined;
           }
         } else {
-          newResult[${v}] = ${S}.value;
+          newResult[${_}] = ${S}.value;
         }
         
       `) : f.write(`
-        const ${S}_present = ${v} in input;
+        const ${S}_present = ${_} in input;
         if (${S}.issues.length) {
           payload.issues = payload.issues.concat(${S}.issues.map(iss => ({
             ...iss,
-            path: iss.path ? [${v}, ...iss.path] : [${v}]
+            path: iss.path ? [${_}, ...iss.path] : [${_}]
           })));
         }
         if (!${S}_present && !${S}.issues.length) {
@@ -1760,15 +1760,15 @@ const Lc = /* @__PURE__ */ m("$ZodObject", (e, t) => {
             code: "invalid_type",
             expected: "nonoptional",
             input: undefined,
-            path: [${v}]
+            path: [${_}]
           });
         }
 
         if (${S}_present) {
           if (${S}.value === undefined) {
-            newResult[${v}] = undefined;
+            newResult[${_}] = undefined;
           } else {
-            newResult[${v}] = ${S}.value;
+            newResult[${_}] = ${S}.value;
           }
         }
 
@@ -1801,7 +1801,7 @@ function Jr(e, t, n, r) {
     code: "invalid_union",
     input: t.value,
     inst: n,
-    errors: e.map((s) => s.issues.map((i) => ve(i, r, _e())))
+    errors: e.map((s) => s.issues.map((i) => _e(i, r, ve())))
   }), t);
 }
 const Bc = /* @__PURE__ */ m("$ZodUnion", (e, t) => {
@@ -1924,7 +1924,7 @@ const Vc = /* @__PURE__ */ m("$ZodRecord", (e, t) => {
             n.issues.push({
               code: "invalid_key",
               origin: "record",
-              issues: l.issues.map((f) => ve(f, r, _e())),
+              issues: l.issues.map((f) => _e(f, r, ve())),
               input: u,
               path: [u],
               inst: e
@@ -1963,7 +1963,7 @@ const Vc = /* @__PURE__ */ m("$ZodRecord", (e, t) => {
           t.mode === "loose" ? n.value[a] = o[a] : n.issues.push({
             code: "invalid_key",
             origin: "record",
-            issues: c.issues.map((d) => ve(d, r, _e())),
+            issues: c.issues.map((d) => _e(d, r, ve())),
             input: a,
             path: [a],
             inst: e
@@ -2076,13 +2076,13 @@ const tu = /* @__PURE__ */ m("$ZodCatch", (e, t) => {
     return o instanceof Promise ? o.then((s) => (n.value = s.value, s.issues.length && (n.value = t.catchValue({
       ...n,
       error: {
-        issues: s.issues.map((i) => ve(i, r, _e()))
+        issues: s.issues.map((i) => _e(i, r, ve()))
       },
       input: n.value
     }), n.issues = [], n.fallback = !0), n)) : (n.value = o.value, o.issues.length && (n.value = t.catchValue({
       ...n,
       error: {
-        issues: o.issues.map((s) => ve(s, r, _e()))
+        issues: o.issues.map((s) => _e(s, r, ve()))
       },
       input: n.value
     }), n.issues = [], n.fallback = !0), n);
@@ -2310,7 +2310,7 @@ function bu(e, t) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _u(e, t) {
+function vu(e, t) {
   return new e({
     type: "string",
     format: "ksuid",
@@ -2320,7 +2320,7 @@ function _u(e, t) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function vu(e, t) {
+function _u(e, t) {
   return new e({
     type: "string",
     format: "ipv4",
@@ -2504,7 +2504,7 @@ function to(e, t) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _n(e, t) {
+function vn(e, t) {
   return new ss({
     check: "greater_than",
     ...O(t),
@@ -2946,10 +2946,10 @@ const Yu = (e, t = {}) => (n) => {
 }, il = (e, t, n, r) => {
   if (t.unrepresentable === "throw")
     throw new Error("Date cannot be represented in JSON Schema");
-}, _s = (e, t, n, r) => {
+}, vs = (e, t, n, r) => {
   const o = e._zod.def, s = Wo(o.entries);
   s.every((i) => typeof i == "number") && (n.type = "number"), s.every((i) => typeof i == "string") && (n.type = "string"), n.enum = s;
-}, vs = (e, t, n, r) => {
+}, _s = (e, t, n, r) => {
   const o = e._zod.def, s = [];
   for (const i of o.values)
     if (i === void 0) {
@@ -3147,8 +3147,8 @@ const Yu = (e, t = {}) => (n) => {
   any: ys,
   unknown: bs,
   date: il,
-  enum: _s,
-  literal: vs,
+  enum: vs,
+  literal: _s,
   nan: al,
   template_literal: cl,
   file: ul,
@@ -3209,11 +3209,11 @@ const yl = /* @__PURE__ */ m("ZodISODateTime", (e, t) => {
 function bl(e) {
   return /* @__PURE__ */ zu(yl, e);
 }
-const _l = /* @__PURE__ */ m("ZodISODate", (e, t) => {
+const vl = /* @__PURE__ */ m("ZodISODate", (e, t) => {
   kc.init(e, t), V.init(e, t);
 });
-function vl(e) {
-  return /* @__PURE__ */ Tu(_l, e);
+function _l(e) {
+  return /* @__PURE__ */ Tu(vl, e);
 }
 const wl = /* @__PURE__ */ m("ZodISOTime", (e, t) => {
   Ac.init(e, t), V.init(e, t);
@@ -3258,8 +3258,8 @@ const Al = (e, t) => {
   });
 }, ue = /* @__PURE__ */ m("ZodError", Al, {
   Parent: Error
-}), Ol = /* @__PURE__ */ cr(ue), El = /* @__PURE__ */ ur(ue), zl = /* @__PURE__ */ on(ue), Tl = /* @__PURE__ */ sn(ue), Il = /* @__PURE__ */ _a(ue), Cl = /* @__PURE__ */ va(ue), jl = /* @__PURE__ */ wa(ue), xl = /* @__PURE__ */ $a(ue), Rl = /* @__PURE__ */ Sa(ue), Nl = /* @__PURE__ */ ka(ue), Pl = /* @__PURE__ */ Aa(ue), Ml = /* @__PURE__ */ Oa(ue), so = /* @__PURE__ */ new WeakMap();
-function _t(e, t, n) {
+}), Ol = /* @__PURE__ */ cr(ue), El = /* @__PURE__ */ ur(ue), zl = /* @__PURE__ */ on(ue), Tl = /* @__PURE__ */ sn(ue), Il = /* @__PURE__ */ va(ue), Cl = /* @__PURE__ */ _a(ue), jl = /* @__PURE__ */ wa(ue), xl = /* @__PURE__ */ $a(ue), Rl = /* @__PURE__ */ Sa(ue), Nl = /* @__PURE__ */ ka(ue), Pl = /* @__PURE__ */ Aa(ue), Ml = /* @__PURE__ */ Oa(ue), so = /* @__PURE__ */ new WeakMap();
+function vt(e, t, n) {
   const r = Object.getPrototypeOf(e);
   let o = so.get(r);
   if (o || (o = /* @__PURE__ */ new Set(), so.set(r, o)), !o.has(t)) {
@@ -3295,7 +3295,7 @@ const J = /* @__PURE__ */ m("ZodType", (e, t) => (B.init(e, t), Object.assign(e[
     input: qt(e, "input"),
     output: qt(e, "output")
   }
-}), e.toJSONSchema = Yu(e, {}), e.def = t, e.type = t.type, Object.defineProperty(e, "_def", { value: t }), e.parse = (n, r) => Ol(e, n, r, { callee: e.parse }), e.safeParse = (n, r) => zl(e, n, r), e.parseAsync = async (n, r) => El(e, n, r, { callee: e.parseAsync }), e.safeParseAsync = async (n, r) => Tl(e, n, r), e.spa = e.safeParseAsync, e.encode = (n, r) => Il(e, n, r), e.decode = (n, r) => Cl(e, n, r), e.encodeAsync = async (n, r) => jl(e, n, r), e.decodeAsync = async (n, r) => xl(e, n, r), e.safeEncode = (n, r) => Rl(e, n, r), e.safeDecode = (n, r) => Nl(e, n, r), e.safeEncodeAsync = async (n, r) => Pl(e, n, r), e.safeDecodeAsync = async (n, r) => Ml(e, n, r), _t(e, "ZodType", {
+}), e.toJSONSchema = Yu(e, {}), e.def = t, e.type = t.type, Object.defineProperty(e, "_def", { value: t }), e.parse = (n, r) => Ol(e, n, r, { callee: e.parse }), e.safeParse = (n, r) => zl(e, n, r), e.parseAsync = async (n, r) => El(e, n, r, { callee: e.parseAsync }), e.safeParseAsync = async (n, r) => Tl(e, n, r), e.spa = e.safeParseAsync, e.encode = (n, r) => Il(e, n, r), e.decode = (n, r) => Cl(e, n, r), e.encodeAsync = async (n, r) => jl(e, n, r), e.decodeAsync = async (n, r) => xl(e, n, r), e.safeEncode = (n, r) => Rl(e, n, r), e.safeDecode = (n, r) => Nl(e, n, r), e.safeEncodeAsync = async (n, r) => Pl(e, n, r), e.safeDecodeAsync = async (n, r) => Ml(e, n, r), vt(e, "ZodType", {
   check(...n) {
     const r = this.def;
     return this.clone(Ae(r, {
@@ -3395,7 +3395,7 @@ const J = /* @__PURE__ */ m("ZodType", (e, t) => (B.init(e, t), Object.assign(e[
 }), e)), Ns = /* @__PURE__ */ m("_ZodString", (e, t) => {
   lr.init(e, t), J.init(e, t), e._zod.processJSONSchema = (r, o, s) => hs(e, r, o);
   const n = e._zod.bag;
-  e.format = n.format ?? null, e.minLength = n.minimum ?? null, e.maxLength = n.maximum ?? null, _t(e, "_ZodString", {
+  e.format = n.format ?? null, e.minLength = n.minimum ?? null, e.maxLength = n.maximum ?? null, vt(e, "_ZodString", {
     regex(...r) {
       return this.check(/* @__PURE__ */ Mu(...r));
     },
@@ -3443,7 +3443,7 @@ const J = /* @__PURE__ */ m("ZodType", (e, t) => (B.init(e, t), Object.assign(e[
     }
   });
 }), Zl = /* @__PURE__ */ m("ZodString", (e, t) => {
-  lr.init(e, t), Ns.init(e, t), e.email = (n) => e.check(/* @__PURE__ */ au(Ul, n)), e.url = (n) => e.check(/* @__PURE__ */ pu(Dl, n)), e.jwt = (n) => e.check(/* @__PURE__ */ Eu(tf, n)), e.emoji = (n) => e.check(/* @__PURE__ */ du(Fl, n)), e.guid = (n) => e.check(/* @__PURE__ */ Xr(io, n)), e.uuid = (n) => e.check(/* @__PURE__ */ cu(Et, n)), e.uuidv4 = (n) => e.check(/* @__PURE__ */ uu(Et, n)), e.uuidv6 = (n) => e.check(/* @__PURE__ */ lu(Et, n)), e.uuidv7 = (n) => e.check(/* @__PURE__ */ fu(Et, n)), e.nanoid = (n) => e.check(/* @__PURE__ */ hu(Ll, n)), e.guid = (n) => e.check(/* @__PURE__ */ Xr(io, n)), e.cuid = (n) => e.check(/* @__PURE__ */ mu(ql, n)), e.cuid2 = (n) => e.check(/* @__PURE__ */ gu(Bl, n)), e.ulid = (n) => e.check(/* @__PURE__ */ yu(Jl, n)), e.base64 = (n) => e.check(/* @__PURE__ */ ku(Yl, n)), e.base64url = (n) => e.check(/* @__PURE__ */ Au(Xl, n)), e.xid = (n) => e.check(/* @__PURE__ */ bu(Vl, n)), e.ksuid = (n) => e.check(/* @__PURE__ */ _u(Wl, n)), e.ipv4 = (n) => e.check(/* @__PURE__ */ vu(Hl, n)), e.ipv6 = (n) => e.check(/* @__PURE__ */ wu(Kl, n)), e.cidrv4 = (n) => e.check(/* @__PURE__ */ $u(Ql, n)), e.cidrv6 = (n) => e.check(/* @__PURE__ */ Su(Gl, n)), e.e164 = (n) => e.check(/* @__PURE__ */ Ou(ef, n)), e.datetime = (n) => e.check(bl(n)), e.date = (n) => e.check(vl(n)), e.time = (n) => e.check($l(n)), e.duration = (n) => e.check(kl(n));
+  lr.init(e, t), Ns.init(e, t), e.email = (n) => e.check(/* @__PURE__ */ au(Ul, n)), e.url = (n) => e.check(/* @__PURE__ */ pu(Dl, n)), e.jwt = (n) => e.check(/* @__PURE__ */ Eu(tf, n)), e.emoji = (n) => e.check(/* @__PURE__ */ du(Fl, n)), e.guid = (n) => e.check(/* @__PURE__ */ Xr(io, n)), e.uuid = (n) => e.check(/* @__PURE__ */ cu(Et, n)), e.uuidv4 = (n) => e.check(/* @__PURE__ */ uu(Et, n)), e.uuidv6 = (n) => e.check(/* @__PURE__ */ lu(Et, n)), e.uuidv7 = (n) => e.check(/* @__PURE__ */ fu(Et, n)), e.nanoid = (n) => e.check(/* @__PURE__ */ hu(Ll, n)), e.guid = (n) => e.check(/* @__PURE__ */ Xr(io, n)), e.cuid = (n) => e.check(/* @__PURE__ */ mu(ql, n)), e.cuid2 = (n) => e.check(/* @__PURE__ */ gu(Bl, n)), e.ulid = (n) => e.check(/* @__PURE__ */ yu(Jl, n)), e.base64 = (n) => e.check(/* @__PURE__ */ ku(Yl, n)), e.base64url = (n) => e.check(/* @__PURE__ */ Au(Xl, n)), e.xid = (n) => e.check(/* @__PURE__ */ bu(Vl, n)), e.ksuid = (n) => e.check(/* @__PURE__ */ vu(Wl, n)), e.ipv4 = (n) => e.check(/* @__PURE__ */ _u(Hl, n)), e.ipv6 = (n) => e.check(/* @__PURE__ */ wu(Kl, n)), e.cidrv4 = (n) => e.check(/* @__PURE__ */ $u(Ql, n)), e.cidrv6 = (n) => e.check(/* @__PURE__ */ Su(Gl, n)), e.e164 = (n) => e.check(/* @__PURE__ */ Ou(ef, n)), e.datetime = (n) => e.check(bl(n)), e.date = (n) => e.check(_l(n)), e.time = (n) => e.check($l(n)), e.duration = (n) => e.check(kl(n));
 });
 function M(e) {
   return /* @__PURE__ */ iu(Zl, e);
@@ -3465,9 +3465,9 @@ const V = /* @__PURE__ */ m("ZodStringFormat", (e, t) => {
 }), ql = /* @__PURE__ */ m("ZodCUID", (e, t) => {
   bc.init(e, t), V.init(e, t);
 }), Bl = /* @__PURE__ */ m("ZodCUID2", (e, t) => {
-  _c.init(e, t), V.init(e, t);
-}), Jl = /* @__PURE__ */ m("ZodULID", (e, t) => {
   vc.init(e, t), V.init(e, t);
+}), Jl = /* @__PURE__ */ m("ZodULID", (e, t) => {
+  _c.init(e, t), V.init(e, t);
 }), Vl = /* @__PURE__ */ m("ZodXID", (e, t) => {
   wc.init(e, t), V.init(e, t);
 }), Wl = /* @__PURE__ */ m("ZodKSUID", (e, t) => {
@@ -3489,15 +3489,15 @@ const V = /* @__PURE__ */ m("ZodStringFormat", (e, t) => {
 }), tf = /* @__PURE__ */ m("ZodJWT", (e, t) => {
   Pc.init(e, t), V.init(e, t);
 }), Ps = /* @__PURE__ */ m("ZodNumber", (e, t) => {
-  as.init(e, t), J.init(e, t), e._zod.processJSONSchema = (r, o, s) => ms(e, r, o), _t(e, "ZodNumber", {
+  as.init(e, t), J.init(e, t), e._zod.processJSONSchema = (r, o, s) => ms(e, r, o), vt(e, "ZodNumber", {
     gt(r, o) {
       return this.check(/* @__PURE__ */ to(r, o));
     },
     gte(r, o) {
-      return this.check(/* @__PURE__ */ _n(r, o));
+      return this.check(/* @__PURE__ */ vn(r, o));
     },
     min(r, o) {
-      return this.check(/* @__PURE__ */ _n(r, o));
+      return this.check(/* @__PURE__ */ vn(r, o));
     },
     lt(r, o) {
       return this.check(/* @__PURE__ */ eo(r, o));
@@ -3518,7 +3518,7 @@ const V = /* @__PURE__ */ m("ZodStringFormat", (e, t) => {
       return this.check(/* @__PURE__ */ to(0, r));
     },
     nonnegative(r) {
-      return this.check(/* @__PURE__ */ _n(0, r));
+      return this.check(/* @__PURE__ */ vn(0, r));
     },
     negative(r) {
       return this.check(/* @__PURE__ */ eo(0, r));
@@ -3567,7 +3567,7 @@ function af(e) {
   return /* @__PURE__ */ Pu(sf, e);
 }
 const cf = /* @__PURE__ */ m("ZodArray", (e, t) => {
-  Fc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => Ss(e, n, r, o), e.element = t.element, _t(e, "ZodArray", {
+  Fc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => Ss(e, n, r, o), e.element = t.element, vt(e, "ZodArray", {
     min(n, r) {
       return this.check(/* @__PURE__ */ Ut(n, r));
     },
@@ -3589,7 +3589,7 @@ function Xe(e, t) {
   return /* @__PURE__ */ Hu(cf, e, t);
 }
 const Ms = /* @__PURE__ */ m("ZodObject", (e, t) => {
-  qc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => ks(e, n, r, o), Z(e, "shape", () => t.shape), _t(e, "ZodObject", {
+  qc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => ks(e, n, r, o), Z(e, "shape", () => t.shape), vt(e, "ZodObject", {
     keyof() {
       return xe(Object.keys(this._zod.def.shape));
     },
@@ -3684,7 +3684,7 @@ function df(e, t, n) {
   });
 }
 const xn = /* @__PURE__ */ m("ZodEnum", (e, t) => {
-  Wc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (r, o, s) => _s(e, r, o), e.enum = t.entries, e.options = Object.values(t.entries);
+  Wc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (r, o, s) => vs(e, r, o), e.enum = t.entries, e.options = Object.values(t.entries);
   const n = new Set(Object.keys(t.entries));
   e.extract = (r, o) => {
     const s = {};
@@ -3723,7 +3723,7 @@ function xe(e, t) {
   });
 }
 const hf = /* @__PURE__ */ m("ZodLiteral", (e, t) => {
-  Hc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => vs(e, n, r), e.values = new Set(t.values), Object.defineProperty(e, "value", {
+  Hc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => _s(e, n, r), e.values = new Set(t.values), Object.defineProperty(e, "value", {
     get() {
       if (t.values.length > 1)
         throw new Error("This schema contains multiple valid literal values. Use `.values` instead.");
@@ -3778,20 +3778,20 @@ function bf(e) {
     innerType: e
   });
 }
-const _f = /* @__PURE__ */ m("ZodNullable", (e, t) => {
+const vf = /* @__PURE__ */ m("ZodNullable", (e, t) => {
   Gc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => zs(e, n, r, o), e.unwrap = () => e._zod.def.innerType;
 });
 function lo(e) {
-  return new _f({
+  return new vf({
     type: "nullable",
     innerType: e
   });
 }
-const vf = /* @__PURE__ */ m("ZodDefault", (e, t) => {
+const _f = /* @__PURE__ */ m("ZodDefault", (e, t) => {
   Yc.init(e, t), J.init(e, t), e._zod.processJSONSchema = (n, r, o) => Is(e, n, r, o), e.unwrap = () => e._zod.def.innerType, e.removeDefault = e.unwrap;
 });
 function wf(e, t) {
-  return new vf({
+  return new _f({
     type: "default",
     innerType: e,
     get defaultValue() {
@@ -4010,7 +4010,7 @@ function Fe(e) {
     ref: Rn(e.name, t)
   };
 }
-function vn(e, t) {
+function _n(e, t) {
   if (!t || e == null) return;
   if (!t.includes(".")) return e[t];
   let n = e;
@@ -4091,7 +4091,7 @@ const po = (e) => e.reduce((t, n) => t + j(n), 0), ut = (e, t) => Array.isArray(
       if (!Array.isArray(e)) return e;
       const r = String(t ?? ""), o = String(n ?? "asc") === "desc";
       return [...e].sort((s, i) => {
-        const a = r ? vn(s, r) : s, c = r ? vn(i, r) : i, u = typeof a == "number" || typeof a == "string" && !isNaN(Number(a)) && a !== "", l = typeof c == "number" || typeof c == "string" && !isNaN(Number(c)) && c !== "";
+        const a = r ? _n(s, r) : s, c = r ? _n(i, r) : i, u = typeof a == "number" || typeof a == "string" && !isNaN(Number(a)) && a !== "", l = typeof c == "number" || typeof c == "string" && !isNaN(Number(c)) && c !== "";
         if (u && l) {
           const p = j(a) - j(c);
           return o ? -p : p;
@@ -4123,7 +4123,7 @@ const po = (e) => e.reduce((t, n) => t + j(n), 0), ut = (e, t) => Array.isArray(
       if (!Array.isArray(e)) return [];
       const o = String(t ?? ""), s = String(n ?? "==");
       return e.filter((i) => {
-        const a = o ? vn(i, o) : i;
+        const a = o ? _n(i, o) : i;
         switch (s) {
           case "==":
             return a == r;
@@ -4315,7 +4315,7 @@ const Be = {
   Query: "Query",
   Mutation: "Mutation"
 };
-function vt(e) {
+function _t(e) {
   return e in Be;
 }
 const Tt = "]]>openui:", Bf = /^\]\]>openui:([a-z]+)(?:\?(.*))?$/, Jf = /([^\n])(?=\]\]>openui:content(?:\?|\r?\n|$))/g, Vf = /[^\n](\]\]>[a-z:]*)$/, mo = (e) => {
@@ -4606,7 +4606,7 @@ function H(e, t, n, r) {
   });
 }
 const K = /* @__PURE__ */ Symbol("invalid");
-function _r(e, t) {
+function vr(e, t) {
   return t !== void 0 ? t : e ? K : void 0;
 }
 function rp(e, t, n, r, o) {
@@ -4649,7 +4649,7 @@ function sp(e, t, n, r, o) {
     if (!(l in s)) continue;
     const d = a[l];
     let p = wt(s[l], d, n, `${r}/${l}`, o);
-    if (p === K && (p = _r(c.includes(l), Kt(d)), p === K)) {
+    if (p === K && (p = vr(c.includes(l), Kt(d)), p === K)) {
       u = !0;
       continue;
     }
@@ -4717,7 +4717,7 @@ function oi(e, t, n) {
       n: e
     } : null;
   const r = t.syms.get(e);
-  if (t.unreached?.delete(e), r.k === "Comp" && vt(r.name)) return {
+  if (t.unreached?.delete(e), r.k === "Comp" && _t(r.name)) return {
     k: "RuntimeRef",
     n: e,
     refType: r.name === Be.Mutation ? "mutation" : "query"
@@ -4745,9 +4745,9 @@ function Nt(e, t, n) {
   }
 }
 function Qt(e, t) {
-  return yr(t.cat).has(e) || vt(e);
+  return yr(t.cat).has(e) || _t(e);
 }
-function vr(e, t) {
+function _r(e, t) {
   const n = {};
   for (let r = 0; r < t.length && r < e.length; r++) n[t[r].name] = e[r];
   return n;
@@ -4759,7 +4759,7 @@ function cp(e, t, n, r) {
     declared: o.length,
     got: t.length
   });
-  const s = vr(t, o);
+  const s = _r(t, o);
   let i = !1;
   const a = r.errors.length;
   for (const c of o) {
@@ -4774,7 +4774,7 @@ function cp(e, t, n, r) {
       continue;
     }
     let d = wt(l.v, c.schema, e, `/${c.name}`, r);
-    d === K && (d = _r(c.required, c.defaultValue)), d === K ? i = !0 : d === void 0 ? delete s[c.name] : d !== l.v && (s[c.name] = Ht(d));
+    d === K && (d = vr(c.required, c.defaultValue)), d === K ? i = !0 : d === void 0 ? delete s[c.name] : d !== l.v && (s[c.name] = Ht(d));
   }
   return n.kind === "action" && r.errors.length > a && (i = !0), i ? null : s;
 }
@@ -4784,7 +4784,7 @@ function si(e, t, n) {
     ...e,
     args: r
   };
-  const s = o.builtin ? vr(r, o.params) : cp(e.name, r, o, t);
+  const s = o.builtin ? _r(r, o.params) : cp(e.name, r, o, t);
   return s ? {
     ...e,
     args: r,
@@ -4924,7 +4924,7 @@ function We(e, t) {
       const { name: n, args: r } = e;
       if (e.fn && !Qt(n, t))
         return H(t, n, "", { code: "unknown-function" }), null;
-      if (vt(n))
+      if (_t(n))
         return H(t, n, "", { code: "inline-reserved" }), null;
       if (Qt(n, t)) {
         const a = ii(e, t, /* @__PURE__ */ new Set());
@@ -4937,7 +4937,7 @@ function We(e, t) {
           const l = o.params[u], d = We(r[u], t);
           if (s[l.name] = d, l.schema === void 0) continue;
           let p = wt(d, l.schema, n, `/${l.name}`, t);
-          p === K && (p = _r(l.required, l.defaultValue), p === K ? a = !0 : p === void 0 && delete s[l.name]), p !== K && p !== void 0 && (s[l.name] = p);
+          p === K && (p = vr(l.required, l.defaultValue), p === K ? a = !0 : p === void 0 && delete s[l.name]), p !== K && p !== void 0 && (s[l.name] = p);
         }
         r.length > o.params.length && H(t, n, "", {
           code: "excess-args",
@@ -5158,7 +5158,7 @@ function ci(e, t, n, r) {
   });
 }
 function wr(e, t, n = tt.get(e.name)?.params ?? []) {
-  const r = e.mappedProps ?? vr(e.args, n), o = {};
+  const r = e.mappedProps ?? _r(e.args, n), o = {};
   for (const s in r) o[s] = P(r[s], t);
   return o;
 }
@@ -5917,7 +5917,7 @@ function Fn(e) {
   }
   return t;
 }
-function _o(e = !0) {
+function vo(e = !0) {
   return {
     root: null,
     meta: {
@@ -5932,14 +5932,14 @@ function _o(e = !0) {
     mutationStatements: []
   };
 }
-function vo(e) {
+function _o(e) {
   if (!be(e)) return [];
   const t = /* @__PURE__ */ new Set();
   return nt(e, (n) => {
     n.k === "StateRef" && t.add(n.n);
   }), [...t];
 }
-function _p(e) {
+function vp(e) {
   const t = /* @__PURE__ */ new Set();
   for (const n of e)
     n && nt(n, (r) => {
@@ -5947,7 +5947,7 @@ function _p(e) {
     });
   return [...t];
 }
-function vp(e) {
+function _p(e) {
   const t = new Map(e.map((a, c) => [a.statementId, c])), n = new Map(e.map((a) => [a.statementId, a.waitFor ?? []])), r = /* @__PURE__ */ new Set(), o = [], s = [], i = (a) => {
     o.push(a);
     for (const c of n.get(a)) {
@@ -6005,7 +6005,7 @@ function $p(e, t, n) {
       r[i.id] = Ln(We(i.init, t), r);
       break;
     case "query": {
-      const a = Nt(t, i.id, () => i.call.args.map((l) => yt(l, t))), c = vo(a[1]), u = _p([a[0], a[1]]);
+      const a = Nt(t, i.id, () => i.call.args.map((l) => yt(l, t))), c = _o(a[1]), u = vp([a[0], a[1]]);
       o.push({
         statementId: i.id,
         toolAST: a[0] ?? null,
@@ -6028,13 +6028,13 @@ function $p(e, t, n) {
       break;
     }
   }
-  for (const i of vp(o)) Nt(t, i[0], () => H(t, "Query", "", {
+  for (const i of _p(o)) Nt(t, i[0], () => H(t, "Query", "", {
     code: "query-cycle",
     cycle: i
   }));
   for (const i of e) {
     const a = i.kind === "state" ? [i.init] : i.kind === "value" ? [i.expr] : i.kind === "query" || i.kind === "mutation" ? i.call.args : [];
-    for (const c of a) for (const u of vo(c))
+    for (const c of a) for (const u of _o(c))
       u === n?.name && n.stmts.has(i) || u in r || (r[u] = null);
   }
   return {
@@ -6045,7 +6045,7 @@ function $p(e, t, n) {
 }
 const $o = "root";
 function ln(e) {
-  return e?.k === "Comp" && !e.fn && !Wt(e.name) && !vt(e.name);
+  return e?.k === "Comp" && !e.fn && !Wt(e.name) && !_t(e.name);
 }
 function Sp(e, t) {
   if (e.has($o)) return {
@@ -6073,19 +6073,19 @@ function Ap(e) {
 const So = /* @__PURE__ */ new WeakSet(), Op = /* @__PURE__ */ new WeakMap();
 function kn(e, t, n, r, o, s, i) {
   const a = Sp(e, s), c = /* @__PURE__ */ new Map();
-  for (const [v, C] of e) {
+  for (const [_, C] of e) {
     const q = C.kind === "state" ? C.init : C.expr;
-    if (c.set(v, q), !So.has(q)) {
+    if (c.set(_, q), !So.has(q)) {
       So.add(q);
       let de = 0;
       nt(q, (le) => {
-        ln(le) && (le.componentId = le === q ? v : `${v}.${de++}`);
+        ln(le) && (le.componentId = le === q ? _ : `${_}.${de++}`);
       });
     }
   }
   const u = [], l = [], d = /* @__PURE__ */ new Set();
-  for (const [v, C] of e)
-    v !== a?.id && (C.kind === "state" || C.kind === "query" || C.kind === "mutation" || d.add(v));
+  for (const [_, C] of e)
+    _ !== a?.id && (C.kind === "state" || C.kind === "query" || C.kind === "mutation" || d.add(_));
   const p = {
     syms: c,
     cat: o,
@@ -6098,8 +6098,8 @@ function kn(e, t, n, r, o, s, i) {
   };
   let f = null, h;
   if (a) {
-    const v = We(c.get(a.id), p);
-    G(v) ? f = ri(v, a.id) : be(v) && Ap(v) && (h = v);
+    const _ = We(c.get(a.id), p);
+    G(_) ? f = ri(_, a.id) : be(_) && Ap(_) && (h = _);
   }
   const { stateDeclarations: b, queryStatements: g, mutationStatements: A } = $p(t, p, i);
   p.currentStatementId = a?.id;
@@ -6262,19 +6262,19 @@ function xp(e, t) {
     c();
     const f = u(), h = r.slice(f).trim();
     if (!h)
-      return i === 0 ? _o() : kn(s, [...s.values()], !1, i, e, t);
+      return i === 0 ? vo() : kn(s, [...s.values()], !1, i, e, t);
     const { text: b, wasIncomplete: g } = bp(h), A = Fn(Dn(b));
     if (!A.length)
-      return i === 0 ? _o(g) : kn(s, [...s.values()], g, i, e, t);
+      return i === 0 ? vo(g) : kn(s, [...s.values()], g, i, e, t);
     const I = new Map(s), T = /* @__PURE__ */ new Set();
     for (const C of A) {
       if (s.has(C.id) && g) continue;
       const q = wo(C, Un(C.tokens));
       I.set(C.id, q), T.add(q);
     }
-    const S = p ? void 0 : /\$\w+$/.exec(n)?.[0], v = S && h.endsWith(S) && !new RegExp(`\\${S}(?!\\w)`).test(h.slice(0, -S.length)) ? S : void 0;
-    return kn(I, [...I.values()], g, i + A.length, e, t, v ? {
-      name: v,
+    const S = p ? void 0 : /\$\w+$/.exec(n)?.[0], _ = S && h.endsWith(S) && !new RegExp(`\\${S}(?!\\w)`).test(h.slice(0, -S.length)) ? S : void 0;
+    return kn(I, [...I.values()], g, i + A.length, e, t, _ ? {
+      name: _,
       stmts: T
     } : void 0);
   }
@@ -6508,14 +6508,14 @@ function Lp(e) {
     if (!e) return;
     const y = t.get(E);
     if (!y) return;
-    const k = w, W = y.toolName, _ = y.args;
+    const k = w, W = y.toolName, v = y.args;
     let $ = r.get(k);
     $ ? $.inFlight = !0 : ($ = {
       data: void 0,
       inFlight: !0
     }, r.set(k, $)), y.loading = !0, f(), h();
     try {
-      const z = await e.callTool(W, _ ?? {});
+      const z = await e.callTool(W, v ?? {});
       if (a) return;
       const N = t.get(E);
       if (!N || N.cacheKey !== k) {
@@ -6566,20 +6566,20 @@ function Lp(e) {
     return p.set(w.statementId, E), d.set(w.statementId, y), y;
   }
   function I(w, E, y) {
-    a || (u = w, l = (k) => Fp(k, E, y?.extraDeps), d.clear(), p.clear(), v(w.map(A)), T());
+    a || (u = w, l = (k) => Fp(k, E, y?.extraDeps), d.clear(), p.clear(), _(w.map(A)), T());
   }
   function T() {
     for (let w = 0; w <= u.length; w++) {
       if (a || !l) return;
       const E = new Set(u.filter((y) => y.waitFor?.some((k) => C(k) !== p.get(y.statementId)?.get(k))));
       if (E.size === 0) return;
-      v(u.map((y) => E.has(y) ? A(y) : d.get(y.statementId)));
+      _(u.map((y) => E.has(y) ? A(y) : d.get(y.statementId)));
     }
   }
   function S(w) {
-    u = [], l = null, d.clear(), p.clear(), v(w);
+    u = [], l = null, d.clear(), p.clear(), _(w);
   }
-  function v(w) {
+  function _(w) {
     if (a) return;
     const E = new Set(w.map((y) => y.statementId));
     for (const [y, k] of t) E.has(y) || (k.timer && clearInterval(k.timer), t.delete(y), g(k.cacheKey), k.prevCacheKey && g(k.prevCacheKey));
@@ -6596,14 +6596,14 @@ function Lp(e) {
         refreshInterval: 0,
         needsRefetch: !1
       });
-      const _ = t.get(y.statementId);
-      if (_.waitFor = y.waitFor, _.waiting = y.waitFor?.some((U) => C(U) === void 0) ?? !1, _.waiting) continue;
+      const v = t.get(y.statementId);
+      if (v.waitFor = y.waitFor, v.waiting = y.waitFor?.some((U) => C(U) === void 0) ?? !1, v.waiting) continue;
       const $ = r.get(k), z = $ && ($.data !== void 0 || $.failed);
       e && !z && !$?.inFlight && b(k, y.statementId);
       const N = y.refreshInterval ?? 0;
-      N !== _.refreshInterval && (_.timer && (clearInterval(_.timer), _.timer = void 0), N > 0 && (_.timer = setInterval(() => {
-        a || !e || _.waiting || r.get(_.cacheKey)?.inFlight || b(_.cacheKey, y.statementId);
-      }, N * 1e3)), _.refreshInterval = N);
+      N !== v.refreshInterval && (v.timer && (clearInterval(v.timer), v.timer = void 0), N > 0 && (v.timer = setInterval(() => {
+        a || !e || v.waiting || r.get(v.cacheKey)?.inFlight || b(v.cacheKey, y.statementId);
+      }, N * 1e3)), v.refreshInterval = N);
     }
     f() && h();
   }
@@ -6667,14 +6667,14 @@ function Lp(e) {
     if (!k || k.result.status === "loading") return !1;
     const W = c;
     k.result = { status: "loading" }, f(), h();
-    let _ = !1;
+    let v = !1;
     try {
       const $ = await e.callTool(k.toolName, E);
       if (a || W !== c) return !1;
       k.result = {
         status: "success",
         data: $
-      }, k.error = void 0, _ = !0;
+      }, k.error = void 0, v = !0;
     } catch ($) {
       if (a || W !== c) return !1;
       const z = $ instanceof Error ? $.message : String($);
@@ -6705,7 +6705,7 @@ function Lp(e) {
         toolName: k.toolName
       };
     }
-    return f(), h(), _ && y?.length && he(y), _;
+    return f(), h(), v && y?.length && he(y), v;
   }
   function St(w) {
     return n.get(w)?.result ?? null;
@@ -6960,15 +6960,15 @@ function Yp(e, t) {
     if (p.has(l)) return p.get(l);
     p.set(l, l);
     const b = (S) => u(S, d, p), g = {}, A = Vt(l), I = A?.some((S) => r.has(S));
-    for (const [S, v] of Object.entries(h)) {
+    for (const [S, _] of Object.entries(h)) {
       if (S === "checks" || I && S === "options") continue;
-      const C = gi(S, v, b);
-      Ao(C, v) || (g[S] = C);
+      const C = gi(S, _, b);
+      Ao(C, _) || (g[S] = C);
     }
     if (I) {
-      const S = A.filter((q) => !o.has(r.get(q) ?? "")).map(b), v = l === d.union ? d.added.filter((q) => !S.includes(q)) : [];
-      !S.length && !v.length && c(r.get(A[0]), d);
-      const C = [...S, ...v];
+      const S = A.filter((q) => !o.has(r.get(q) ?? "")).map(b), _ = l === d.union ? d.added.filter((q) => !S.includes(q)) : [];
+      !S.length && !_.length && c(r.get(A[0]), d);
+      const C = [...S, ..._];
       Ao(C, A) || (g.options = C);
     }
     const T = Object.keys(g).length ? Oo(l, g) : l;
@@ -7157,11 +7157,11 @@ result = Mutation("tool_name", {arg1: $binding, arg2: "value"})
 - Show loading state: \`result.status == "loading" ? TextContent("Saving...") : null\``;
 }
 const bi = "## Action — Button Behavior";
-function _i(e) {
+function vi(e) {
   return Object.values(Gs).filter((t) => t.name === "Run" ? e.toolCalls : t.name === "Set" || t.name === "Reset" ? e.bindings : !0);
 }
 function id(e, t) {
-  const n = [..._i(e).map((s) => `- ${en({
+  const n = [...vi(e).map((s) => `- ${en({
     ...s,
     signature: un(s.name, s.params)
   })}`), ...t], r = [];
@@ -7365,7 +7365,7 @@ function hd(e) {
   return t.push(""), t.push("CRITICAL: Use ONLY the tools listed above in Query() and Mutation() calls. Do NOT invent or guess tool names. If the user asks for functionality that doesn't match any available tool, use realistic mock data instead of fabricating a tool call."), t.join(`
 `);
 }
-const vi = /[:|] @[A-Z]/;
+const _i = /[:|] @[A-Z]/;
 function md(e, t) {
   const n = [
     "## Component Signatures",
@@ -7373,8 +7373,8 @@ function md(e, t) {
     "Arguments marked with ? are optional. Sub-components can be inline or referenced; prefer references for better streaming."
   ];
   if (t.usesActionExpression) {
-    const o = [..._i(t).map((s) => s.name), ...Object.keys(e.actions ?? {})].map((s) => `@${s}`);
-    n.push(`Props typed \`ActionExpression\` accept one @step, or Action([@steps...]) for several. See the Action section for available steps (${o.join(", ")}).`), Object.values(e.components).some((s) => vi.test(s.signature ?? "")) && n.push("Props typed like `@OpenUrl | @ToAssistant` accept only the steps listed.");
+    const o = [...vi(t).map((s) => s.name), ...Object.keys(e.actions ?? {})].map((s) => `@${s}`);
+    n.push(`Props typed \`ActionExpression\` accept one @step, or Action([@steps...]) for several. See the Action section for available steps (${o.join(", ")}).`), Object.values(e.components).some((s) => _i.test(s.signature ?? "")) && n.push("Props typed like `@OpenUrl | @ToAssistant` accept only the steps listed.");
   }
   (t.bindings || Object.values(e.components).some((o) => o.signature?.includes("$binding"))) && n.push("Props marked `$binding<type>` accept a `$variable` reference for two-way binding.");
   const r = (o) => o.description ? `${o.signature} — ${o.description}` : o.signature;
@@ -7405,7 +7405,7 @@ function md(e, t) {
 `);
 }
 function gd(e) {
-  const t = e.root ?? "Root", n = !!e.tools?.length, r = e.toolCalls ?? n, o = e.bindings ?? r, s = r || o, i = Object.values(e.components).some((d) => d.signature?.includes("ActionExpression") || vi.test(d.signature ?? "")), a = [];
+  const t = e.root ?? "Root", n = !!e.tools?.length, r = e.toolCalls ?? n, o = e.bindings ?? r, s = r || o, i = Object.values(e.components).some((d) => d.signature?.includes("ActionExpression") || _i.test(d.signature ?? "")), a = [];
   a.push(e.preamble ?? td), a.push(""), a.push(nd(t, {
     supportsExpressions: s,
     bindings: o
@@ -7487,7 +7487,7 @@ function wi(e) {
     throw new Error(`[createLibrary] Root component "${e.root}" was not found in components. Available components: ${f}`);
   }
   const o = new Set(Object.keys(t)), s = (f, h) => {
-    if (Wt(h) || vt(h) || o.has(h)) throw new Error(`[createLibrary] ${f} "${h}" collides with a built-in, component, function, or action of the same name. Rename it.`);
+    if (Wt(h) || _t(h) || o.has(h)) throw new Error(`[createLibrary] ${f} "${h}" collides with a built-in, component, function, or action of the same name. Rename it.`);
     o.add(h);
   }, i = {};
   for (const f of e.functions ?? [])
@@ -7556,13 +7556,13 @@ function wi(e) {
     ]), b = /* @__PURE__ */ new Map(), g = oo(f, { metadata: { get(T) {
       const S = n.get(T);
       if (S) return S;
-      const v = xf.get(T);
-      if (!(!v || h.has(v)))
-        return b.has(v) || b.set(v, T), b.get(v) === T ? { id: v } : void 0;
+      const _ = xf.get(T);
+      if (!(!_ || h.has(_)))
+        return b.has(_) || b.set(_, T), b.get(_) === T ? { id: _ } : void 0;
     } } });
     for (const [T, S] of Object.entries(t)) {
-      const v = g.$defs?.[T];
-      v && S.description && (v.description = S.description);
+      const _ = g.$defs?.[T];
+      _ && S.description && (_.description = S.description);
     }
     const A = d(i);
     A && (g.functions = A);
@@ -7583,7 +7583,7 @@ function bd(e, t) {
     n.k === "Ref" && t.add(n.n), n.k === "RuntimeRef" && t.add(n.n);
   });
 }
-function _d(e, t, n, r = "root") {
+function vd(e, t, n, r = "root") {
   if (!n.get(r)) return;
   const o = /* @__PURE__ */ new Set([r]), s = [r];
   for (; s.length > 0; ) {
@@ -7596,7 +7596,7 @@ function _d(e, t, n, r = "root") {
   for (const i of e) i.startsWith("$") && o.add(i);
   for (let i = e.length - 1; i >= 0; i--) o.has(e[i]) || (t.delete(e[i]), e.splice(i, 1));
 }
-function vd(e, t, n = "root") {
+function _d(e, t, n = "root") {
   const r = Io(e), o = Io(di(t));
   if (!r.length) return o.map((c) => c.raw).join(`
 `);
@@ -7613,7 +7613,7 @@ function vd(e, t, n = "root") {
     }
     s.has(c.id) || a.push(c.id), s.set(c.id, c.raw), i.set(c.id, c.ast);
   }
-  return _d(a, s, i, n), a.filter((c) => s.has(c)).map((c) => s.get(c)).join(`
+  return vd(a, s, i, n), a.filter((c) => s.has(c)).map((c) => s.get(c)).join(`
 `);
 }
 function wd(e, t, n, r, o, s) {
@@ -8580,15 +8580,15 @@ function Vd(e) {
     tree: ae(),
     out: ae()
   };
-  function I(_) {
-    const { result: $ } = _;
+  function I(v) {
+    const { result: $ } = v;
     if (!$?.root && !$?.rootExpression) return {
       root: $?.root ?? null,
       result: $,
       runtimeErrors: f
     };
     const z = [], N = {
-      ctx: _.view.evaluationContext,
+      ctx: v.view.evaluationContext,
       library: t,
       store: a,
       errors: z
@@ -8617,18 +8617,18 @@ function Vd(e) {
     }
   }
   let T = null;
-  function S(_) {
-    const { queryManager: $, evaluationContext: z } = _.view, N = $.getSnapshot();
+  function S(v) {
+    const { queryManager: $, evaluationContext: z } = v.view, N = $.getSnapshot();
     T = {
       store: a.getSnapshot(),
       queries: N
     };
     const U = A.evaluated([
-      _.result,
+      v.result,
       z,
       a.getSnapshot(),
       N
-    ], () => I(_)), fe = N.__openui_loading.length > 0 || _.inputStreaming && _.bundleBlocked && (_.result?.queryStatements.length ?? 0) > 0, st = A.queryErrors([N], () => No(N));
+    ], () => I(v)), fe = N.__openui_loading.length > 0 || v.inputStreaming && v.bundleBlocked && (v.result?.queryStatements.length ?? 0) > 0, st = A.queryErrors([N], () => No(N));
     return {
       evaluated: U,
       tree: A.tree([
@@ -8643,8 +8643,8 @@ function Vd(e) {
       snapshot: N
     };
   }
-  function v(_, $) {
-    const z = A.bundle([_, $], () => Dd(_, $)), N = $ || !z.complete || !!z.error, U = z.isBundle && N;
+  function _(v, $) {
+    const z = A.bundle([v, $], () => Dd(v, $)), N = $ || !z.complete || !!z.error, U = z.isBundle && N;
     N || (p = {
       revision: "scriptRevision" in z ? z.scriptRevision ?? null : null,
       names: z.scripts
@@ -8707,7 +8707,7 @@ function Vd(e) {
   }
   let C = !1;
   const q = /* @__PURE__ */ new Set(), de = () => {
-    for (const _ of [...q]) _();
+    for (const v of [...q]) v();
   };
   let le = null, ot = null, Ne = null;
   const he = {
@@ -8717,38 +8717,38 @@ function Vd(e) {
     errors: Ee(),
     parseResult: Ee()
   };
-  function pn(_) {
-    if (le?.queryManager === _) return;
-    le?.release(), _.activate();
-    const $ = _.subscribe(de);
+  function pn(v) {
+    if (le?.queryManager === v) return;
+    le?.release(), v.activate();
+    const $ = v.subscribe(de);
     le = {
-      queryManager: _,
+      queryManager: v,
       release: () => {
-        $(), _.dispose();
+        $(), v.dispose();
       }
     };
   }
-  const $t = (_) => n().onParseResult?.(_.result);
+  const $t = (v) => n().onParseResult?.(v.result);
   function St() {
-    const _ = h;
-    if (!(!C || !_))
+    const v = h;
+    if (!(!C || !v))
       try {
-        dn(_);
+        dn(v);
       } finally {
         C && !Ne && (Ne = l.listen(a, r));
       }
   }
-  function dn(_) {
-    const { view: $, result: z } = _;
-    pn($.queryManager), he.initState([z?.stateDeclarations, _.initialState], () => l.initialize(a, z?.stateDeclarations, _.initialState)), he.syncQueries([
+  function dn(v) {
+    const { view: $, result: z } = v;
+    pn($.queryManager), he.initState([z?.stateDeclarations, v.initialState], () => l.initialize(a, z?.stateDeclarations, v.initialState)), he.syncQueries([
       $.isStreaming,
       z?.queryStatements,
       $.queryManager,
       $.evaluationContext,
-      _.scriptDeps,
+      v.scriptDeps,
       a.getSnapshot()
     ], () => {
-      $.isStreaming || $.queryManager.evaluateStatements(z?.queryStatements ?? [], $.evaluationContext, { extraDeps: _.scriptDeps });
+      $.isStreaming || $.queryManager.evaluateStatements(z?.queryStatements ?? [], $.evaluationContext, { extraDeps: v.scriptDeps });
     }), he.syncMutations([
       $.isStreaming,
       z?.mutationStatements,
@@ -8761,28 +8761,28 @@ function Vd(e) {
         toolName: U.toolAST ? P(U.toolAST, $.evaluationContext) : ""
       }));
       $.queryManager.registerMutations(N);
-    }), Me = _, g = b, he.errors([
-      _.inputStreaming,
-      _.program,
+    }), Me = v, g = b, he.errors([
+      v.inputStreaming,
+      v.program,
       z,
-      _.evaluated.result,
-      _.querySnapshot
-    ], () => Pe(_)), E && (E = !1, Pe(_)), he.parseResult([z], () => $t(_));
+      v.evaluated.result,
+      v.querySnapshot
+    ], () => Pe(v)), E && (E = !1, Pe(v)), he.parseResult([z], () => $t(v));
   }
-  function hn(_) {
-    const $ = _.querySnapshot, z = _.view.queryManager.getSnapshot();
-    return z === $ ? !1 : (_.result?.queryStatements ?? []).some(({ statementId: N }) => !(N in $) && N in z);
+  function hn(v) {
+    const $ = v.querySnapshot, z = v.view.queryManager.getSnapshot();
+    return z === $ ? !1 : (v.result?.queryStatements ?? []).some(({ statementId: N }) => !(N in $) && N in z);
   }
-  function Pe(_) {
+  function Pe(v) {
     d.report({
-      response: _.program,
-      isStreaming: _.inputStreaming,
-      result: _.result,
+      response: v.program,
+      isStreaming: v.inputStreaming,
+      result: v.result,
       library: t,
-      parseError: _.parseError,
-      runtimeErrors: _.evaluated.runtimeErrors,
-      queryErrors: _.querySnapshot.__openui_errors,
-      settled: !hn(_)
+      parseError: v.parseError,
+      runtimeErrors: v.evaluated.runtimeErrors,
+      queryErrors: v.querySnapshot.__openui_errors,
+      settled: !hn(v)
     }, n().onError);
   }
   let Me = null, w = !1, E = !1;
@@ -8798,23 +8798,23 @@ function Vd(e) {
     C && (C = !1, le?.release(), le = null, he.syncQueries = Ee(), he.syncMutations = Ee(), Ne?.(), Ne = null, ot?.(), ot = null, Me = null, g = null, E = !1, d.clearRenderErrors());
   }
   return {
-    render: v,
+    render: _,
     mount: k,
     commit: St,
     unmount: W,
-    subscribe(_) {
-      return q.add(_), () => {
-        q.delete(_);
+    subscribe(v) {
+      return q.add(v), () => {
+        q.delete(v);
       };
     },
     retry() {
       if (!h || h.bundleBlocked) return;
-      const { queryManager: _ } = h.view;
-      _.invalidate(No(_.getSnapshot()).map(($) => $.statementId));
+      const { queryManager: v } = h.view;
+      v.invalidate(No(v.getSnapshot()).map(($) => $.statementId));
     },
     getParseResult: () => h?.result ?? null,
-    setRenderError(_, $) {
-      d.setRenderError(_, $, !!h?.inputStreaming) && y();
+    setRenderError(v, $) {
+      d.setRenderError(v, $, !!h?.inputStreaming) && y();
     },
     reportOnServer() {
       h && ($t(h), Pe(h));
@@ -9029,14 +9029,14 @@ function Mo(e, t = {}) {
       }
       const h = [], b = [];
       for (const g of s) {
-        const A = p?.[g] ?? [], I = o.states[g], T = A.map((v) => v.mean).filter((v) => typeof v == "number"), S = A.map((v) => v.max ?? v.mean).filter((v) => typeof v == "number");
-        for (const v of A)
-          h.push({ entity_id: g, start: new Date(v.start).toISOString(), day: gh(new Date(v.start)), mean: v.mean ?? null, min: v.min ?? null, max: v.max ?? null, change: v.change == null ? null : lt(v.change) });
+        const A = p?.[g] ?? [], I = o.states[g], T = A.map((_) => _.mean).filter((_) => typeof _ == "number"), S = A.map((_) => _.max ?? _.mean).filter((_) => typeof _ == "number");
+        for (const _ of A)
+          h.push({ entity_id: g, start: new Date(_.start).toISOString(), day: gh(new Date(_.start)), mean: _.mean ?? null, min: _.min ?? null, max: _.max ?? null, change: _.change == null ? null : lt(_.change) });
         b.push({
           entity_id: g,
           name: String(I?.attributes.friendly_name ?? g),
-          change: lt(A.reduce((v, C) => v + (C.change ?? 0), 0)),
-          mean: T.length ? lt(T.reduce((v, C) => v + C, 0) / T.length) : null,
+          change: lt(A.reduce((_, C) => _ + (C.change ?? 0), 0)),
+          mean: T.length ? lt(T.reduce((_, C) => _ + C, 0) / T.length) : null,
           max: S.length ? lt(Math.max(...S)) : null,
           unit: String(I?.attributes.unit_of_measurement ?? "")
         });
@@ -9087,7 +9087,7 @@ function gh(e) {
   return `${e.getFullYear()}-${t(e.getMonth() + 1)}-${t(e.getDate())} ${n}`;
 }
 const lt = (e) => Math.round(e * 100) / 100, yh = ["sensor", "binary_sensor", "weather", "person", "sun"], bh = ["update.", "device_tracker.", "event.", "button.", "image.", "tts.", "stt.", "conversation.", "zone."];
-function _h(e, t, n = 12e3) {
+function vh(e, t, n = 12e3) {
   const r = Object.values(e.areas ?? {}).map((u) => `${u.area_id}=${u.name}`), o = (u) => ki(u, t) ? 0 : yh.includes(u) ? 1 : 2, s = Object.values(e.states).filter((u) => !bh.some((l) => u.entity_id.startsWith(l))).filter((u) => !e.entities?.[u.entity_id]?.hidden).map((u) => Kn(e, u)).sort((u, l) => o(u.domain) - o(l.domain) || u.entity_id.localeCompare(l.entity_id)), i = [
     `areas: ${r.join(", ") || "none"}`,
     `services this card may call: domains ${t.join(", ")}`,
@@ -9106,7 +9106,7 @@ function _h(e, t, n = 12e3) {
   return c && i.push(`(${c} more entities not listed; get_states returns them)`), i.join(`
 `);
 }
-const vh = "evening", wh = "Evening mode", $h = "set up evening mode for the living room", Sh = "qwen3-next-80b-instruct", kh = [[862, "```"], [0, "op"], [0, "enu"], [0, "i"], [0, `
+const _h = "evening", wh = "Evening mode", $h = "set up evening mode for the living room", Sh = "qwen3-next-80b-instruct", kh = [[862, "```"], [0, "op"], [0, "enu"], [0, "i"], [0, `
 `], [0, "root"], [0, " ="], [0, " Stack"], [12, "(["], [0, "header"], [0, ","], [1, " lights"], [5, ","], [5, " climate"], [6, ","], [3, " curtains"], [7, ","], [3, " fan"], [6, ","], [4, " actions"], [5, "],"], [6, ' "'], [4, "column"], [6, `")
 
 `], [4, "header"], [5, " ="], [5, " Card"], [5, '("'], [9, "Even"], [1, "ing"], [5, " in"], [5, " the"], [6, " Living"], [4, " Room"], [5, '",'], [5, " ["], [4, "Text"], [6, '("'], [8, "Warm"], [2, ","], [4, " dim"], [6, " lighting"], [11, " and"], [0, " comfortable"], [3, " temperature"], [6, " for"], [6, " relaxation"], [4, '.")'], [7, `])
@@ -9156,7 +9156,7 @@ const vh = "evening", wh = "Evening mode", $h = "set up evening mode for the liv
 `], [0, " "], [1, ` }
 `], [4, `})
 `], [7, "```"]], Ah = {
-  id: vh,
+  id: _h,
   title: wh,
   prompt: $h,
   source: Sh,
@@ -9430,7 +9430,7 @@ class tm extends Je {
   async ask(t) {
     if (!t.trim() || !this._hass) return;
     const n = this.program;
-    await this.stream({ prompt: t, context: _h(this._hass, this.allowedDomains), program: n || void 0 }, n);
+    await this.stream({ prompt: t, context: vh(this._hass, this.allowedDomains), program: n || void 0 }, n);
   }
   async stream(t, n, r = !1) {
     const o = this.begin();
@@ -9456,7 +9456,7 @@ ${s}` : s, this.schedule();
       /No model configured/i.test(d) && (this._live = !1), this.streaming = !1, this.response = n, this._busy = !1, this._status = d, this.schedule();
       return;
     }
-    const c = n ? vd(n, s) : s, u = this.finish(c);
+    const c = n ? _d(n, s) : s, u = this.finish(c);
     u.length && !r && (this._status = `Fixing ${u.length} error${u.length > 1 ? "s" : ""}…`, await this.stream(
       { ...t, program: c, errors: u.map(({ code: l, statementId: d, message: p, hint: f }) => ({ code: l, statementId: d, message: p, hint: f })) },
       c,
@@ -9524,6 +9524,7 @@ ${s}` : s, this.schedule();
     return ce`
       <ha-card class="prompt">
         <div class="head">
+          <ha-icon class="spark" icon="mdi:creation"></ha-icon>
           <span class="title">${this._config?.title ?? "OpenUI"}</span>
           ${this._live === !0 ? ce`<span class="badge live">Live model</span>` : F}
           ${this._live === !1 ? ce`<span class="badge">Replay only</span>` : F}
@@ -9567,10 +9568,17 @@ ${s}` : s, this.schedule();
         gap: var(--vertical-stack-card-gap, 8px);
       }
       .prompt {
-        padding: 12px 16px;
+        padding: 18px 20px 16px;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 14px;
+        background:
+          radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--primary-color) 14%, transparent), transparent 55%),
+          var(--ha-card-background, var(--card-background-color));
+      }
+      .spark {
+        --mdc-icon-size: 22px;
+        color: var(--primary-color);
       }
       .head {
         display: flex;
@@ -9579,7 +9587,8 @@ ${s}` : s, this.schedule();
       }
       .title {
         font-size: var(--ha-font-size-xl, 20px);
-        font-weight: var(--ha-font-weight-normal, 400);
+        font-weight: var(--ha-font-weight-medium, 500);
+        letter-spacing: -0.01em;
         color: var(--primary-text-color);
         flex: 1;
       }
@@ -9604,16 +9613,24 @@ ${s}` : s, this.schedule();
         min-width: 0;
         font: inherit;
         font-size: var(--ha-font-size-m, 14px);
-        height: 40px;
-        padding: 0 16px;
-        border-radius: 20px;
+        height: 48px;
+        padding: 0 20px;
+        border-radius: 24px;
         border: 1px solid var(--divider-color);
-        background: var(--secondary-background-color);
+        background: var(--input-fill-color, var(--secondary-background-color));
         color: var(--primary-text-color);
         outline: none;
+        transition: border-color 150ms, box-shadow 150ms;
+      }
+      .prompt-input::placeholder {
+        color: var(--secondary-text-color);
       }
       .prompt-input:focus {
         border-color: var(--primary-color);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 22%, transparent);
+      }
+      .ask ha-button {
+        --ha-button-height: 48px;
       }
       .demos {
         display: flex;
@@ -9628,16 +9645,17 @@ ${s}` : s, this.schedule();
       .chip {
         font: inherit;
         font-size: var(--ha-font-size-s, 12px);
-        height: 28px;
-        padding: 0 12px;
-        border-radius: 14px;
-        border: 1px solid var(--divider-color);
-        background: transparent;
+        height: 30px;
+        padding: 0 14px;
+        border-radius: 15px;
+        border: 1px solid color-mix(in srgb, var(--primary-color) 28%, transparent);
+        background: color-mix(in srgb, var(--primary-color) 8%, transparent);
         color: var(--primary-text-color);
         cursor: pointer;
+        transition: background 150ms;
       }
       .chip:hover:not(:disabled) {
-        background: var(--secondary-background-color);
+        background: color-mix(in srgb, var(--primary-color) 18%, transparent);
       }
       .chip:disabled {
         opacity: 0.5;
@@ -9652,9 +9670,10 @@ ${s}` : s, this.schedule();
         flex-wrap: wrap;
         align-items: center;
         gap: 8px;
-        padding: 0 4px;
+        padding: 0 6px;
         color: var(--secondary-text-color);
         font-size: var(--ha-font-size-s, 12px);
+        opacity: 0.85;
       }
       .counter {
         font-variant-numeric: tabular-nums;
