@@ -360,6 +360,12 @@ export class OpenUICard extends LitElement {
 
   async keep(): Promise<void> {
     if (!this._hass || !this.program) return;
+    // Saving a dashboard is admin-only in Home Assistant (the public demo's visitors are not admins).
+    if (this._hass.user?.is_admin === false) {
+      void navigator.clipboard?.writeText(this.program);
+      this._status = "Keep saves the dashboard, which needs an admin user. The program was copied to the clipboard.";
+      return;
+    }
     try {
       const next = await keepProgram(this._hass, this._config, this.program);
       this._config = next;

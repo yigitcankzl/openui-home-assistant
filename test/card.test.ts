@@ -113,6 +113,28 @@ describe("the card", () => {
     reloaded.remove();
   });
 
+  it("does not try to save the dashboard for a user who is not an admin", async () => {
+    const calls: string[] = [];
+    const hass = fakeHass({
+      stream: (_message, emit) => {
+        emit({ type: "chunk", text: `root = Stack([m])\nm = Metric("Lights on", 2)\n` });
+        emit({ type: "done" });
+      },
+      ws: (message) => {
+        calls.push(String(message.type));
+        return null;
+      },
+    });
+    (hass as { user?: { is_admin?: boolean } }).user = { is_admin: false };
+    const card = await mount({}, hass);
+    await card.ask("lights");
+    await settle();
+    await card.keep();
+    expect(calls.filter((type) => type.startsWith("lovelace/"))).toEqual([]);
+    expect(card.shadowRoot?.textContent).toContain("needs an admin user");
+    card.remove();
+  });
+
   it("sends lang-core errors back to the model once, as an edit", async () => {
     const replies = [`root = Stack([m])\nm = Metric("Broken")\n`, `m = Metric("Fixed", 3)\n`];
     const hass = fakeHass({

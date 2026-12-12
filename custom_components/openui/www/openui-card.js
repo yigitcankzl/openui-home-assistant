@@ -9578,13 +9578,18 @@ ${s}` : s, this.schedule();
     this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message: t }, bubbles: !0, composed: !0 }));
   }
   async keep() {
-    if (!(!this._hass || !this.program))
+    if (!(!this._hass || !this.program)) {
+      if (this._hass.user?.is_admin === !1) {
+        navigator.clipboard?.writeText(this.program), this._status = "Keep saves the dashboard, which needs an admin user. The program was copied to the clipboard.";
+        return;
+      }
       try {
         const t = await Qh(this._hass, this._config, this.program);
         this._config = t, this._editing = !1, this.toast("Kept. This card now renders its saved program, with no model call.");
       } catch (t) {
         navigator.clipboard?.writeText(this.program), this._status = `${t instanceof Error ? t.message : String(t)} The program was copied to the clipboard.`;
       }
+    }
   }
   // ── Chrome ──
   submit(t) {
