@@ -151,8 +151,12 @@ export const treeStyles = css`
     display: flex;
     flex-direction: column;
     gap: 4px;
-    flex: 1 1 200px;
     min-width: 0;
+  }
+  /* Fields share a row; in a column they keep their own height. */
+  .oui-stack-row > .oui-field,
+  .oui-controls > .oui-field {
+    flex: 1 1 200px;
   }
   .oui-field > ha-input,
   .oui-field > ha-select {

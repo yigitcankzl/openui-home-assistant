@@ -4,6 +4,8 @@ Runs inside the Home Assistant container next to it (see start.sh). Does nothing
 """
 import asyncio
 import json
+import math
+from datetime import datetime, timedelta, timezone
 
 import aiohttp
 
@@ -37,6 +39,34 @@ async def wait_ready(session: aiohttp.ClientSession) -> list:
         await asyncio.sleep(2)
 
 
+def week_of_statistics() -> list[dict]:
+    """A week of hourly statistics so the energy and history demos have something to show."""
+    end = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
+    hours = [end - timedelta(hours=h) for h in range(24 * 7, -1, -1)]
+    energy, total = [], 0.0
+    temperature = []
+    for i, start in enumerate(hours):
+        local = (start.hour + 1) % 24
+        # Evenings and mornings use more; a steady base load the rest of the time.
+        use = 0.25 + (0.9 if 17 <= local <= 22 else 0.5 if 6 <= local <= 8 else 0.0) + 0.15 * math.sin(i)
+        total += round(use, 3)
+        energy.append({"start": start.isoformat(), "state": round(total, 3), "sum": round(total, 3)})
+        mean = 9 + 5 * math.sin((local - 9) / 24 * 2 * math.pi) + math.sin(i / 7)
+        temperature.append({"start": start.isoformat(), "mean": round(mean, 1), "min": round(mean - 0.6, 1), "max": round(mean + 0.6, 1)})
+    return [
+        {
+            "type": "recorder/import_statistics",
+            "metadata": {"statistic_id": "sensor.total_energy_kwh", "source": "recorder", "name": None, "unit_of_measurement": "kWh", "has_mean": False, "mean_type": 0, "has_sum": True, "unit_class": "energy"},
+            "stats": energy,
+        },
+        {
+            "type": "recorder/import_statistics",
+            "metadata": {"statistic_id": "sensor.outside_temperature", "source": "recorder", "name": None, "unit_of_measurement": "°C", "has_mean": True, "mean_type": 1, "has_sum": False, "unit_class": "temperature"},
+            "stats": temperature,
+        },
+    ]
+
+
 class Ws:
     """A minimal websocket client: one call at a time."""
 
@@ -66,6 +96,8 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
                 device = (registry.get(entity_id) or {}).get("device_id")
                 if device:
                     await ws.call({"type": "config/device_registry/update", "device_id": device, "area_id": area})
+        for message in week_of_statistics():
+            await ws.call(message)
         await ws.call(
             {
                 "type": "lovelace/dashboards/create",

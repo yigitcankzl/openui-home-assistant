@@ -25,7 +25,22 @@ const base = process.env.HA_URL ?? "http://localhost:8123";
     const el = find(document);
     return { stream: el.lastStream, status: el._status, program: el.program };
   });
-  await page.waitForTimeout(1500);
+  // A self-heal retry may follow the first stream: wait until the card stays idle.
+  for (let idle = 0; idle < 6; ) {
+    await page.waitForTimeout(500);
+    const busy = await page.evaluate(() => {
+      const find = (root) => root.querySelector("openui-card") ?? [...root.querySelectorAll("*")].map((el) => el.shadowRoot && find(el.shadowRoot)).find(Boolean);
+      return find(document)._busy;
+    });
+    idle = busy ? 0 : idle + 1;
+  }
+  const after = await page.evaluate(() => {
+    const find = (root) => root.querySelector("openui-card") ?? [...root.querySelectorAll("*")].map((el) => el.shadowRoot && find(el.shadowRoot)).find(Boolean);
+    const el = find(document);
+    return { program: el.program, errors: (el.session?.errors ?? []).map((e) => `${e.code} ${e.statementId ?? ""}`) };
+  });
+  console.log("errors after:", after.errors.join("; ") || "none");
+  if (after.program !== result.program) console.log("self-healed program:\n" + after.program);
   await page.screenshot({ path: `docs/shots/record-${id}.png`, fullPage: true });
   await browser.close();
   if (!result.stream) throw new Error(result.status);

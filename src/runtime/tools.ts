@@ -76,11 +76,12 @@ export function createTools(getHass: () => Hass | undefined, options: ToolOption
   return {
     async get_states(args: Args) {
       const h = hass();
-      const domain = args.domain ? String(args.domain) : "";
+      // One domain, a list, or "light,switch".
+      const domains = list(args.domain ?? args.domains).flatMap((d) => d.split(",")).map((d) => d.trim()).filter(Boolean);
       const area = args.area ? String(args.area).toLowerCase() : "";
       const state = args.state != null && args.state !== "" ? String(args.state) : "";
       const rows = Object.values(h.states)
-        .filter((entity) => !domain || entity.entity_id.startsWith(`${domain}.`))
+        .filter((entity) => !domains.length || domains.includes(entity.entity_id.split(".")[0]))
         .filter((entity) => !state || entity.state === state)
         .filter((entity) => !h.entities?.[entity.entity_id]?.hidden)
         .map((entity) => stateRow(h, entity))
@@ -111,6 +112,7 @@ export function createTools(getHass: () => Hass | undefined, options: ToolOption
       const h = hass();
       const ids = list(args.entity_ids ?? args.entity_id);
       const hours = Math.min(Math.max(Number(args.hours) || 24, 1), 24 * 31);
+      const period = ["5minute", "hour", "day", "week", "month"].includes(String(args.period)) ? String(args.period) : "hour";
       const end = new Date();
       const start = new Date(end.getTime() - hours * 3600_000);
       const stats = (await h.callWS<Record<string, StatRow[]>>({
@@ -118,7 +120,7 @@ export function createTools(getHass: () => Hass | undefined, options: ToolOption
         start_time: start.toISOString(),
         end_time: end.toISOString(),
         statistic_ids: ids,
-        period: "hour",
+        period,
         types: ["mean", "min", "max", "change"],
       })) ?? {};
       // Entities without long-term statistics fall back to their recorded states, bucketed by hour.
@@ -142,7 +144,7 @@ export function createTools(getHass: () => Hass | undefined, options: ToolOption
         const means = series.map((r) => r.mean).filter((v): v is number => typeof v === "number");
         const maxes = series.map((r) => r.max ?? r.mean).filter((v): v is number => typeof v === "number");
         for (const r of series) {
-          rows.push({ entity_id: id, start: new Date(r.start).toISOString(), mean: r.mean ?? null, min: r.min ?? null, max: r.max ?? null, change: r.change ?? null });
+          rows.push({ entity_id: id, start: new Date(r.start).toISOString(), day: dayLabel(new Date(r.start)), mean: r.mean ?? null, min: r.min ?? null, max: r.max ?? null, change: r.change == null ? null : round(r.change) });
         }
         totals.push({
           entity_id: id,
@@ -201,6 +203,13 @@ export function hourly(states: { s: string; lu: number }[]): StatRow[] {
     max: Math.max(...values),
     change: null,
   }));
+}
+
+/** "2026-12-05 Sat": reads as a date and sorts as one. */
+export function dayLabel(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const weekday = date.toLocaleDateString("en", { weekday: "short" });
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${weekday}`;
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;

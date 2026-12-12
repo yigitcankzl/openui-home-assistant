@@ -14,6 +14,7 @@ import { DEMOS, demoById, replay, type Recording } from "../runtime/demos";
 import { generate, type GenerateRequest } from "../runtime/model";
 import { keepProgram } from "./keep";
 import level1 from "../generated/conformance-level1.json";
+import ui from "../generated/conformance-ui.json";
 
 export interface OpenUICardConfig {
   type: string;
@@ -67,6 +68,8 @@ export class OpenUICard extends LitElement {
   private frameHandle = 0;
   private liveTimer?: ReturnType<typeof setTimeout>;
   private run = 0;
+  /** The replay demo on screen, if any. */
+  private demoId = "";
   private cancel?: () => void;
   /** The last live stream, kept for recording demos: [ms since previous chunk, text]. */
   lastStream: Recording | null = null;
@@ -227,6 +230,7 @@ export class OpenUICard extends LitElement {
 
   private begin(): number {
     this.cancel?.();
+    this.demoId = "";
     this.run += 1;
     this._busy = true;
     this._status = "";
@@ -236,6 +240,7 @@ export class OpenUICard extends LitElement {
 
   async playDemo(demo: Recording): Promise<void> {
     const run = this.begin();
+    this.demoId = demo.id;
     // A demo is a fresh program in a fresh session.
     this.session?.dispose();
     this.session = new Session({ tools: () => this.tools, onAction: (e) => this.onAction(e), onChange: () => this.schedule() });
@@ -396,7 +401,7 @@ export class OpenUICard extends LitElement {
           ? html`<ha-button appearance="plain" size="s" @click=${() => (this._editing = true)}>Edit</ha-button>`
           : html`<ha-button size="s" appearance="filled" ?disabled=${this._busy || !this.program || kept} @click=${() => this.keep()}>Keep</ha-button>`}
       </div>
-      ${this._config?.demo === "tour" && this.program && !this._busy ? this.renderConformance() : nothing}
+      ${this.demoId === "tour" && this.program && !this._busy ? this.renderConformance() : nothing}
     `;
   }
 
@@ -434,8 +439,10 @@ export class OpenUICard extends LitElement {
   }
 
   private renderConformance() {
+    const count = (r: { passed: number; failed: number }) => `${r.passed}/${r.passed + r.failed}`;
     return html`<div class="conformance">
-      Spec conformance (stamped by npm run conformance): level 1 ${level1.passed}/${level1.passed + level1.failed}
+      OpenUI 1.0 conformance, stamped by npm run conformance: level 1 ${count(level1)} · renderer ${count(ui.rendered)} ·
+      level 2 interactions ${count(ui.level2)}
     </div>`;
   }
 

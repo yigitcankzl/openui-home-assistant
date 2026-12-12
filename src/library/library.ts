@@ -174,8 +174,8 @@ const stateRow = obj({ entity_id: { type: "string" }, name: { type: "string" }, 
 export const TOOLS: ToolSpec[] = [
   {
     name: "get_states",
-    description: "Entities with their current state. Filter by domain (light, switch, climate, sensor, ...) and/or area id. Updates live.",
-    inputSchema: obj({ domain: { type: "string" }, area: { type: "string" }, state: { type: "string" } }),
+    description: "Entities with their current state. Filter by domain (\"light\", or a list like [\"light\", \"switch\", \"fan\"]), area id and/or state (\"on\"). Updates live.",
+    inputSchema: obj({ domain: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] }, area: { type: "string" }, state: { type: "string" } }),
     outputSchema: obj({ rows: { type: "array", items: stateRow }, count: { type: "number" } }),
     annotations: { readOnlyHint: true },
   },
@@ -188,10 +188,10 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "get_history",
-    description: "Hourly statistics (mean/min/max, and sum/change for energy meters) for entities over the last hours. rows has one row per entity per hour; totals has one row per entity.",
-    inputSchema: obj({ entity_ids: { type: "array", items: { type: "string" } }, hours: { type: "number" } }, ["entity_ids"]),
+    description: "Statistics for entities over the last hours: mean/min/max, and change (energy used) for meters. period is \"hour\" (default), \"day\" or \"week\". rows has one row per entity per period (start, day label, mean, min, max, change); totals has one row per entity.",
+    inputSchema: obj({ entity_ids: { type: "array", items: { type: "string" } }, hours: { type: "number" }, period: { type: "string", enum: ["hour", "day", "week"] } }, ["entity_ids"]),
     outputSchema: obj({
-      rows: { type: "array", items: obj({ entity_id: { type: "string" }, start: { type: "string" }, mean: { type: "number" }, min: { type: "number" }, max: { type: "number" }, change: { type: "number" } }) },
+      rows: { type: "array", items: obj({ entity_id: { type: "string" }, start: { type: "string" }, day: { type: "string" }, mean: { type: "number" }, min: { type: "number" }, max: { type: "number" }, change: { type: "number" } }) },
       totals: { type: "array", items: obj({ entity_id: { type: "string" }, name: { type: "string" }, change: { type: "number" }, mean: { type: "number" }, max: { type: "number" }, unit: { type: "string" } }) },
     }),
     annotations: { readOnlyHint: true },

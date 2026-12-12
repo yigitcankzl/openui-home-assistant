@@ -113,7 +113,7 @@ result = Mutation("tool_name", {arg1: $binding, arg2: "value"})
 - result.data: tool response on success
 - result.error: error message on failure
 - Mutation results use regular identifiers: `result = Mutation(...)`, NOT `$result`
-- Show loading state: `result.status == "loading" ? TextContent("Saving...") : null`
+- Show loading state: `result.status == "loading" ? Text("Saving...") : null`
 
 ## Action — Button Behavior
 
@@ -147,44 +147,26 @@ viewBtn = Button("View", @OpenUrl("https://example.com"))
 
 ## Interactive Filters
 
-To let the user filter data with a dropdown:
-1. Declare a $variable with a default: `$dateRange = "14"`
-2. Create a Select with name, items, and binding: `Select("dateRange", [SelectItem("7", "Last 7 days"), ...], null, null, $dateRange)`
-3. Wrap in FormControl for a label: `FormControl("Date Range", Select(...))`
-4. Pass $dateRange in Query args: `Query("tool", {dateRange: $dateRange}, {defaults})`
-5. When the user changes the Select, $dateRange updates and the Query automatically re-fetches
-
-FILTER WIRING RULE: If a $binding filter is visible in the UI, EVERY relevant Query MUST reference that $binding in its args. Never show a filter dropdown while hardcoding the query args.
+1. Declare a $variable with a default: `$room = "living_room"`
+2. Bind it as the last argument of a Select or Input: `Select("room", [SelectItem("living_room", "Living room"), SelectItem("kitchen", "Kitchen")], $room)`
+3. Read it in Query args or in @Filter: `lights = Query("get_states", { domain: "light", area: $room }, { rows: [] })`
+4. When the person picks another value, $room updates and everything that reads it, including the Query, runs again.
+5. Draw one card per row with @Each: `cards = @Each(lights.rows, "l", Entity(l.entity_id))`, then `Stack(cards)`.
 
 Rules for $variables:
-- $variables hold simple values (strings or numbers), NOT arrays or objects
-- $variables must be bound to a Select/Input component via the value argument (last positional arg) to be interactive
-- Queries must use regular identifiers (NOT $variables): `metrics = Query(...)` not `$metrics = Query(...)`
-- **Auto-declare**: You do NOT need to explicitly declare $variables. If you use `$foo` without declaring it, the parser auto-creates `$foo = null`. You can still declare explicitly to set a default: `$days = "14"`
+- $variables hold simple values (strings or numbers), not lists or objects.
+- Queries use plain names: `lights = Query(...)`, never `$lights = Query(...)`.
 
 ## Forms
 
-Simple form — no $bindings needed. Field values are managed internally by the Form via the name prop:
+Form(name, children) groups fields. A Button inside a Form checks every field's rules before its action runs, and shows the messages.
 ```
-contactForm = Form("contact", submitBtn, [nameField, emailField])
-nameField = FormControl("Name", Input("name", "Your name", "text", {required: true}))
-emailField = FormControl("Email", Input("email", "your@email.com", "email", {required: true, email: true}))
-submitBtn = Button("Submit")
+sceneForm = Form("scene", [nameField, roomField, save])
+nameField = Input("name", "Scene name", $name, {required: true, minLength: 3})
+roomField = Select("room", [SelectItem("living_room", "Living room"), SelectItem("bedroom", "Bedroom")], $room)
+save = Button("Save", Action([@Run(saveScene), @Reset($name)]), "primary")
 ```
-
-Use $bindings when you need to read field values elsewhere (in Action context, Query args, or conditionals). They are auto-declared:
-```
-$role = "engineer"
-contactForm = Form("contact", submitBtn, [nameField, emailField, roleField])
-nameField = FormControl("Name", Input("name", "Enter your name", "text", {required: true}, $name))
-emailField = FormControl("Email", Input("email", "Enter your email", "email", {required: true, email: true}, $email))
-roleField = FormControl("Role", Select("role", [SelectItem("engineer", "Engineer"), SelectItem("designer", "Designer"), SelectItem("pm", "PM")], null, {required: true}, $role))
-submitBtn = Button("Submit")
-```
-
-For form + mutation patterns (create, refresh, reset), see the Action section example above.
-
-IMPORTANT: Always add validation rules to form fields used with Mutations. Use OBJECT syntax: {required: true, email: true, minLength: 8}. The renderer shows error messages automatically and blocks submit when validation fails.
+Input is Input(name, placeholder, value, rules); Select is Select(name, items, value). Rules are an object: {required: true, minLength: 3, email: true, numeric: true}.
 
 ## Data Workflow
 
@@ -220,12 +202,12 @@ Everything derives from the Query — when data refreshes, the entire dashboard 
 
 Use these with Query() for read operations or Mutation() for write operations. The LLM decides which is appropriate based on the tool's purpose.
 
-- get_states(domain?: string, area?: string, state?: string) → {rows?: {entity_id?: string, name?: string, state?: string, domain?: string, area?: string, unit?: string}[], count?: number}
-  Entities with their current state. Filter by domain (light, switch, climate, sensor, ...) and/or area id. Updates live.
+- get_states(domain?: any, area?: string, state?: string) → {rows?: {entity_id?: string, name?: string, state?: string, domain?: string, area?: string, unit?: string}[], count?: number}
+  Entities with their current state. Filter by domain ("light", or a list like ["light", "switch", "fan"]), area id and/or state ("on"). Updates live.
 - get_entity(entity_id: string) → {entity_id?: string, name?: string, state?: string, unit?: string, attributes?: object}
   One entity: state, name, unit and attributes. Updates live.
-- get_history(entity_ids: string[], hours?: number) → {rows?: {entity_id?: string, start?: string, mean?: number, min?: number, max?: number, change?: number}[], totals?: {entity_id?: string, name?: string, change?: number, mean?: number, max?: number, unit?: string}[]}
-  Hourly statistics (mean/min/max, and sum/change for energy meters) for entities over the last hours. rows has one row per entity per hour; totals has one row per entity.
+- get_history(entity_ids: string[], hours?: number, period?: "hour" | "day" | "week") → {rows?: {entity_id?: string, start?: string, day?: string, mean?: number, min?: number, max?: number, change?: number}[], totals?: {entity_id?: string, name?: string, change?: number, mean?: number, max?: number, unit?: string}[]}
+  Statistics for entities over the last hours: mean/min/max, and change (energy used) for meters. period is "hour" (default), "day" or "week". rows has one row per entity per period (start, day label, mean, min, max, change); totals has one row per entity.
 - get_areas() → {rows?: {area_id?: string, name?: string}[]}
   The home's areas.
 - call_service(domain: string, service: string, data?: object) → {ok?: boolean}
@@ -272,14 +254,17 @@ dim = Mutation("call_service", { domain: "light", service: "turn_on", data: { en
 off = Mutation("call_service", { domain: "light", service: "turn_off", data: { entity_id: ["light.living_room_rgbww_lights", "light.ceiling_lights"] } })
 ```
 
-Request: which lights are on? let me turn them off
+Request: is anything still on in the kitchen? let me switch it off
 ```openui
 root = Stack([summary, list, actions])
-lightsOn = Query("get_states", { domain: "light", state: "on" }, { rows: [], count: 0 })
-summary = Stack([Metric("Lights on", lightsOn.count), Tag(lightsOn.count > 0 ? "Something is on" : "All off", lightsOn.count > 0 ? "red" : "green")], "row")
-list = Table([Col("Light", lightsOn.rows.name), Col("Area", lightsOn.rows.area)])
-actions = Stack([Button("Turn all off", @Run(allOff), "primary")], "row")
-allOff = Mutation("call_service", { domain: "light", service: "turn_off", data: { entity_id: lightsOn.rows.entity_id } })
+on = Query("get_states", { domain: ["light", "switch"], area: "kitchen", state: "on" }, { rows: [], count: 0 })
+lights = @Filter(on.rows, "domain", "==", "light")
+switches = @Filter(on.rows, "domain", "==", "switch")
+summary = Stack([Metric("On in the kitchen", on.count), Tag(on.count > 0 ? "Something is on" : "All off", on.count > 0 ? "red" : "green")], "row")
+list = Table([Col("Device", on.rows.name), Col("Type", on.rows.domain)])
+actions = Stack([Button("Turn all off", Action([@Run(lightsOff), @Run(switchesOff)]), "primary")], "row")
+lightsOff = Mutation("call_service", { domain: "light", service: "turn_off", data: { entity_id: lights.entity_id } })
+switchesOff = Mutation("call_service", { domain: "switch", service: "turn_off", data: { entity_id: switches.entity_id } })
 ```
 
 
@@ -320,4 +305,6 @@ Before finishing, walk your output and verify:
 - Prefer Entity, History and Gauge for real devices and sensors: they are Home Assistant's own cards and update live.
 - For anything that lists entities by state, use Query("get_states", ...) so the screen follows state changes without asking you again.
 - Every Button that changes the home runs a Mutation of call_service. Pass entity_id lists in data.
+- call_service may only use the domains the context lists under "services this card may call" (homeassistant.* is not allowed). Turning things off means one Mutation per domain, e.g. light.turn_off and switch.turn_off.
+- Query only the domains a person controls (light, switch, fan, media_player, climate, cover) unless they ask for sensors.
 - Keep screens focused: 6 to 25 statements.

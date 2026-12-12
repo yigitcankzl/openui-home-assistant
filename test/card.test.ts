@@ -131,6 +131,22 @@ describe("the card", () => {
     card.remove();
   });
 
+  it("repairs an unknown component inside a form too", async () => {
+    const replies = [`root = Stack([f])\nf = Form("x", [FormControl("Name", Input("name"))])\n`, `f = Form("x", [Input("name", "Name")])\n`];
+    const hass = fakeHass({
+      stream: (_message, emit) => {
+        emit({ type: "chunk", text: replies.shift() ?? "" });
+        emit({ type: "done" });
+      },
+    });
+    const card = await mount({}, hass);
+    await card.ask("a form");
+    await settle();
+    expect(hass.subscriptions).toHaveLength(2);
+    expect((hass.subscriptions[1].errors as { code: string }[]).map((e) => e.code)).toContain("unknown-component");
+    card.remove();
+  });
+
   it("replays a recorded demo with no model", async () => {
     const hass = fakeHass();
     const card = await mount({ demo: "evening" }, hass);
