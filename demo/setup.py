@@ -135,8 +135,6 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
             }
         )
         await ws.call({"type": "lovelace/config/save", "url_path": DASHBOARD, "config": dashboard})
-        # The theme only has a dark mode, so making it the default theme opens every browser in dark.
-        await ws.call({"type": "call_service", "domain": "frontend", "service": "set_theme", "service_data": {"name": "OpenUI Midnight"}})
         # Open the OpenUI dashboard first, for every user.
         await ws.call({"type": "frontend/set_system_data", "key": "core", "value": {"default_panel": DASHBOARD}})
 
