@@ -188,7 +188,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: "get_history",
-    description: "Statistics for entities over the last hours: mean/min/max, and change (energy used) for meters. period is \"hour\" (default), \"day\" or \"week\". rows has one row per entity per period (start, day label, mean, min, max, change); totals has one row per entity.",
+    description: "Statistics for entities over the last hours. For energy meters (kWh) use change, the energy used in that period; mean/min/max are only for measurements like temperature. period is \"hour\" (default), \"day\" or \"week\". rows has one row per entity per period (start, day label, mean, min, max, change); totals has one row per entity.",
     inputSchema: obj({ entity_ids: { type: "array", items: { type: "string" } }, hours: { type: "number" }, period: { type: "string", enum: ["hour", "day", "week"] } }, ["entity_ids"]),
     outputSchema: obj({
       rows: { type: "array", items: obj({ entity_id: { type: "string" }, start: { type: "string" }, day: { type: "string" }, mean: { type: "number" }, min: { type: "number" }, max: { type: "number" }, change: { type: "number" } }) },

@@ -207,7 +207,7 @@ Use these with Query() for read operations or Mutation() for write operations. T
 - get_entity(entity_id: string) → {entity_id?: string, name?: string, state?: string, unit?: string, attributes?: object}
   One entity: state, name, unit and attributes. Updates live.
 - get_history(entity_ids: string[], hours?: number, period?: "hour" | "day" | "week") → {rows?: {entity_id?: string, start?: string, day?: string, mean?: number, min?: number, max?: number, change?: number}[], totals?: {entity_id?: string, name?: string, change?: number, mean?: number, max?: number, unit?: string}[]}
-  Statistics for entities over the last hours: mean/min/max, and change (energy used) for meters. period is "hour" (default), "day" or "week". rows has one row per entity per period (start, day label, mean, min, max, change); totals has one row per entity.
+  Statistics for entities over the last hours. For energy meters (kWh) use change, the energy used in that period; mean/min/max are only for measurements like temperature. period is "hour" (default), "day" or "week". rows has one row per entity per period (start, day label, mean, min, max, change); totals has one row per entity.
 - get_areas() → {rows?: {area_id?: string, name?: string}[]}
   The home's areas.
 - call_service(domain: string, service: string, data?: object) → {ok?: boolean}

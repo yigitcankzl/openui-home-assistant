@@ -115,14 +115,19 @@ export function createTools(getHass: () => Hass | undefined, options: ToolOption
       const period = ["5minute", "hour", "day", "week", "month"].includes(String(args.period)) ? String(args.period) : "hour";
       const end = new Date();
       const start = new Date(end.getTime() - hours * 3600_000);
-      const stats = (await h.callWS<Record<string, StatRow[]>>({
+      const periodMs = PERIOD_MS[period];
+      // One period more, so the first period in the window has a sum to subtract from (HA's own `change` counts
+      // the first period from zero).
+      const fetched = (await h.callWS<Record<string, StatRow[]>>({
         type: "recorder/statistics_during_period",
-        start_time: start.toISOString(),
+        start_time: new Date(start.getTime() - periodMs).toISOString(),
         end_time: end.toISOString(),
         statistic_ids: ids,
         period,
-        types: ["mean", "min", "max", "change"],
+        types: ["mean", "min", "max", "sum"],
       })) ?? {};
+      const stats: Record<string, StatRow[]> = {};
+      for (const [id, series] of Object.entries(fetched)) stats[id] = withChange(series ?? []).filter((r) => time(r.start) + periodMs > start.getTime());
       // Entities without long-term statistics fall back to their recorded states, bucketed by hour.
       const missing = ids.filter((id) => !stats?.[id]?.length);
       if (missing.length) {
@@ -179,11 +184,24 @@ export function createTools(getHass: () => Hass | undefined, options: ToolOption
   };
 }
 
+const PERIOD_MS: Record<string, number> = { "5minute": 300_000, hour: 3600_000, day: 86_400_000, week: 7 * 86_400_000, month: 31 * 86_400_000 };
+const time = (start: number | string) => (typeof start === "number" ? start : Date.parse(start));
+
+/** Energy used per period from consecutive sums; null for the first period, which has nothing before it. */
+export function withChange(series: StatRow[]): StatRow[] {
+  const sorted = [...series].sort((a, b) => time(a.start) - time(b.start));
+  return sorted.map((r, i) => {
+    const before = sorted[i - 1]?.sum;
+    return { ...r, change: typeof r.sum === "number" && typeof before === "number" ? r.sum - before : null };
+  });
+}
+
 interface StatRow {
   start: number | string;
   mean?: number | null;
   min?: number | null;
   max?: number | null;
+  sum?: number | null;
   change?: number | null;
 }
 
