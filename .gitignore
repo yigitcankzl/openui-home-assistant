@@ -1,0 +1,16 @@
+node_modules/
+.cache/
+dist/
+*.log
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+demo/config/.storage/
+demo/config/*.db*
+demo/config/*.log*
+demo/config/.HA_VERSION
+demo/config/deps/
+demo/config/tts/
+demo/config/.cloud/
+demo/config/blueprints/
