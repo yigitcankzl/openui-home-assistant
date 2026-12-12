@@ -135,6 +135,9 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
             }
         )
         await ws.call({"type": "lovelace/config/save", "url_path": DASHBOARD, "config": dashboard})
+        # The look: Inter for the theme, then the theme itself (dark only, so browsers open in dark).
+        await ws.call({"type": "lovelace/resources/create", "res_type": "css", "url": "/local/openui-theme/fonts.css"})
+        await ws.call({"type": "call_service", "domain": "frontend", "service": "set_theme", "service_data": {"name": "OpenUI Home"}})
         # Open the OpenUI dashboard first, for every user.
         await ws.call({"type": "frontend/set_system_data", "key": "core", "value": {"default_panel": DASHBOARD}})
 

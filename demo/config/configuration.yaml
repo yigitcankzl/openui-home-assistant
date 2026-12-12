@@ -20,8 +20,51 @@ homeassistant:
 
 default_config:
 
-# Fake lights, climate, covers, sensors and energy statistics.
-demo:
+# The demo's look, a plain Home Assistant theme after Apple's Home app: a blurred wallpaper,
+# dark glass tiles that light up white when their device is on (openui-active-tile-* is read by
+# the OpenUI card), white bold section titles, Inter for SF Pro. demo/setup.py makes it the default.
+frontend:
+  themes:
+    OpenUI Home:
+      modes:
+        dark:
+          lovelace-background: 'center / cover no-repeat fixed url("/local/openui-theme/wallpaper.jpg")'
+          primary-background-color: "#5a6878"
+          secondary-background-color: "rgba(118, 118, 128, 0.28)"
+          card-background-color: "#2c2c2e"
+          ha-card-background: "rgba(30, 30, 32, 0.34)"
+          ha-card-backdrop-filter: "blur(30px) saturate(170%)"
+          ha-card-border-radius: 16px
+          ha-card-border-width: 0px
+          ha-card-box-shadow: none
+          openui-header: large
+          ha-badge-size: 46px
+          ha-badge-border-radius: 23px
+          ha-badge-font-size: 14px
+          ha-badge-icon-size: 20px
+          openui-active-tile-background: "rgba(255, 255, 255, 0.92)"
+          openui-active-tile-text-color: "#000000"
+          openui-active-tile-secondary-text-color: "rgba(60, 60, 67, 0.62)"
+          primary-color: "#ff9f0a"
+          accent-color: "#ff9f0a"
+          graph-color-1: "#ffffff"
+          error-color: "#ff453a"
+          success-color: "#30d158"
+          warning-color: "#ffd60a"
+          primary-text-color: "#ffffff"
+          secondary-text-color: "rgba(255, 255, 255, 0.62)"
+          divider-color: "rgba(255, 255, 255, 0.16)"
+          app-header-background-color: "transparent"
+          app-header-text-color: "#ffffff"
+          app-header-border-bottom: "none"
+          primary-font-family: "-apple-system, BlinkMacSystemFont, Inter, sans-serif"
+          ha-font-family-body: "-apple-system, BlinkMacSystemFont, Inter, sans-serif"
+          ha-heading-card-title-font-size: 22px
+          ha-heading-card-title-font-weight: 700
+          ha-heading-card-title-color: "#ffffff"
+          ha-tile-info-primary-font-size: 15px
+          ha-tile-info-primary-font-weight: 600
+          ha-tile-info-secondary-font-size: 14px
 
 # A household energy meter with a fixed reading. Its history is the week of statistics demo/setup.py
 # imports, ending at this reading; recording it too would restart the hourly sums and break per-day numbers.

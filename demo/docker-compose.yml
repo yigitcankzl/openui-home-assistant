@@ -22,3 +22,4 @@ services:
       - ./start.sh:/demo/start.sh:ro
       - ./setup.py:/demo/setup.py:ro
       - ./dashboard.json:/demo/dashboard.json:ro
+      - ./theme:/config/www/openui-theme:ro

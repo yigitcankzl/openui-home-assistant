@@ -10,7 +10,60 @@
         {
           "type": "grid",
           "column_span": 2,
-          "cards": [{ "type": "custom:openui-card", "title": "Ask your home" }]
+          "cards": [
+            {
+              "type": "custom:openui-card",
+              "title": "Ask your home",
+              "compact": true
+            }
+          ]
+        }
+      ],
+      "header": {
+        "layout": "start",
+        "badges_position": "bottom",
+        "card": {
+          "type": "markdown",
+          "text_only": true,
+          "content": "# Home"
+        }
+      },
+      "badges": [
+        {
+          "type": "entity",
+          "entity": "sensor.outside_temperature",
+          "name": "Outside",
+          "show_name": true,
+          "show_icon": true,
+          "color": "orange"
+        },
+        {
+          "type": "entity",
+          "entity": "sensor.outside_humidity",
+          "name": "Humidity",
+          "show_name": true,
+          "show_icon": true
+        },
+        {
+          "type": "entity",
+          "entity": "climate.hvac",
+          "name": "Thermostat",
+          "show_name": true,
+          "show_icon": true
+        },
+        {
+          "type": "entity",
+          "entity": "lock.front_door",
+          "name": "Front Door",
+          "show_name": true,
+          "show_icon": true
+        },
+        {
+          "type": "entity",
+          "entity": "media_player.living_room",
+          "name": "Living Room",
+          "show_name": true,
+          "show_icon": true
         }
       ]
     }

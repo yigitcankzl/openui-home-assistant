@@ -1,0 +1,9 @@
+/* Inter (SIL Open Font License 1.1, https://rsms.me/inter/), the open stand-in for SF Pro.
+   Loaded as a Lovelace "Stylesheet" resource by demo/setup.py; the OpenUI Home theme uses it. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/local/openui-theme/inter-latin.woff2") format("woff2");
+}
