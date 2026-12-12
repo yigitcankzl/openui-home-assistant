@@ -7865,7 +7865,7 @@ class Ad {
     const s = n.props, i = o.el.firstElementChild;
     i.textContent !== R(s.label) && (i.textContent = R(s.label));
     const a = s.variant === "secondary";
-    i.setAttribute("appearance", a ? "outlined" : "accent"), i.toggleAttribute("data-secondary", a), i.dataset.statement = n.statementId ?? "", i.disabled = !!this.env.view?.isStreaming;
+    i.setAttribute("appearance", a ? this.env.compact ? "filled" : "outlined" : "accent"), a && this.env.compact ? i.setAttribute("variant", "neutral") : i.removeAttribute("variant"), i.toggleAttribute("data-secondary", a), i.dataset.statement = n.statementId ?? "", i.disabled = !!this.env.view?.isStreaming;
     let c = o.el.children[1];
     return s.share && !c ? (c = It("ha-button", "button"), c.setAttribute("appearance", "plain"), c.addEventListener("click", () => {
       this.press(o, "share");

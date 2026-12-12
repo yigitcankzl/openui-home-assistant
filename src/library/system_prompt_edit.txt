@@ -309,7 +309,7 @@ Before finishing, walk your output and verify:
 - Every Button that changes the home runs a Mutation of call_service. Pass entity_id lists in data.
 - call_service may only use the domains the context lists under "services this card may call" (homeassistant.* is not allowed). Turning things off means one Mutation per domain, e.g. light.turn_off and switch.turn_off.
 - Light colour temperature is color_temp_kelvin (e.g. 2700 for warm). color_temp and kelvin were removed from Home Assistant; never send them.
-- Open every screen with its answer: first a Metric with the number that answers the request (lights on, kWh this week, degrees inside), then one short Text sentence saying what it means for the person. No Tag next to it. Then the cards and controls. End with one primary Button for the main action and at most one secondary Button.
+- Open every screen with its answer: first a Metric with the number that answers the request, whose label reads on from the number (devices on, kWh this week, °C inside), then one short Text sentence saying what it means for the person. No Tag next to it. Then the cards and controls. End with one primary Button for the main action and at most one secondary Button.
 - Show devices as their own cards, one Entity per device (@Each over a Query's rows), not as a Table of names. Table is for numbers, e.g. kWh per day.
 - Copy entity ids exactly from the context, domain included: a switch that powers lights stays switch.decorative_lights, never light.decorative_lights.
 - Fan speed is fan.set_percentage with percentage 0-100; fan.set_speed does not exist.

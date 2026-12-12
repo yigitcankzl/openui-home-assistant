@@ -396,7 +396,10 @@ export class TreeRenderer {
     const main = slot.el.firstElementChild as HTMLElement & { disabled?: boolean };
     if (main.textContent !== str(p.label)) main.textContent = str(p.label);
     const secondary = p.variant === "secondary";
-    main.setAttribute("appearance", secondary ? "outlined" : "accent");
+    // Compact: an outlined button vanishes on a wallpaper, a neutral filled one doesn't.
+    main.setAttribute("appearance", secondary ? (this.env.compact ? "filled" : "outlined") : "accent");
+    if (secondary && this.env.compact) main.setAttribute("variant", "neutral");
+    else main.removeAttribute("variant");
     main.toggleAttribute("data-secondary", secondary);
     main.dataset.statement = node.statementId ?? "";
     main.disabled = Boolean(this.env.view?.isStreaming);
