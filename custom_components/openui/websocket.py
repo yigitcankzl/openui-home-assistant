@@ -18,6 +18,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import time
 from typing import Any
 
 import aiohttp
@@ -39,6 +40,29 @@ NO_MODEL_MESSAGE = (
     "No model configured. Add the OpenUI integration or set OPENUI_LLM_* env vars. "
     "Replay demos work without a model."
 )
+
+
+BUSY_MESSAGE = (
+    "This public demo has used its live model requests for this hour. "
+    "Try a replay demo, or ask again later."
+)
+
+
+def over_rate_limit(hass: HomeAssistant) -> bool:
+    """Count a live request against OPENUI_RATE_LIMIT_PER_HOUR (unset or 0: no limit).
+
+    One shared budget for the whole instance, for a public demo where every visitor is the same user.
+    """
+    limit = int(os.environ.get("OPENUI_RATE_LIMIT_PER_HOUR") or 0)
+    if limit <= 0:
+        return False
+    now = time.monotonic()
+    stamps = [t for t in hass.data.setdefault(DOMAIN, {}).get("requests", []) if now - t < 3600]
+    hass.data[DOMAIN]["requests"] = stamps
+    if len(stamps) >= limit:
+        return True
+    stamps.append(now)
+    return False
 
 
 class UpstreamError(Exception):
@@ -167,6 +191,9 @@ async def ws_generate(
     settings = model_settings(hass)
     if settings is None:
         send({"type": "error", "message": NO_MODEL_MESSAGE})
+        return
+    if over_rate_limit(hass):
+        send({"type": "error", "message": BUSY_MESSAGE})
         return
 
     api_key = settings[CONF_API_KEY]

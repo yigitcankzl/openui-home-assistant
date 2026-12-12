@@ -10,6 +10,7 @@ import pytest
 
 from custom_components.openui import websocket
 from custom_components.openui.websocket import (
+    BUSY_MESSAGE,
     NO_MODEL_MESSAGE,
     UpstreamError,
     build_user_message,
@@ -22,7 +23,7 @@ from .conftest import API_KEY, CONTENT, FakeConnection, FakeHass
 
 FRESH_PROMPT = (websocket.PROMPT_DIR / "system_prompt.txt").read_text("utf-8")
 MESSAGES = [{"role": "user", "content": "hi"}]
-ENV_VARS = ("OPENUI_LLM_API_BASE", "OPENUI_LLM_API_KEY", "OPENUI_LLM_MODEL")
+ENV_VARS = ("OPENUI_LLM_API_BASE", "OPENUI_LLM_API_KEY", "OPENUI_LLM_MODEL", "OPENUI_RATE_LIMIT_PER_HOUR")
 
 
 @pytest.fixture(autouse=True)
@@ -217,3 +218,17 @@ async def test_generate_unsubscribe_cancels_stream(monkeypatch, upstream, sessio
         await task
 
     assert conn.events == [{"type": "chunk", "text": CONTENT[0]}]
+
+
+async def test_generate_rate_limit_answers_busy_without_calling_the_model(monkeypatch, upstream, session):
+    configure(monkeypatch, upstream, session)
+    monkeypatch.setenv("OPENUI_RATE_LIMIT_PER_HOUR", "2")
+    hass = FakeHass()
+    hass.data["openui"] = {"prompts": {"fresh": "FRESH", "edit": "EDIT"}}
+
+    for _ in range(3):
+        conn = FakeConnection()
+        await run_generate(hass, conn, prompt="show lights")
+
+    assert len(upstream.requests) == 2
+    assert conn.events == [{"type": "error", "message": BUSY_MESSAGE}]
