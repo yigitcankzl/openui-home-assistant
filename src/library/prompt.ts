@@ -38,6 +38,9 @@ const additionalRules = [
   "For anything that lists entities by state, use Query(\"get_states\", ...) so the screen follows state changes without asking you again.",
   "Every Button that changes the home runs a Mutation of call_service. Pass entity_id lists in data.",
   "call_service may only use the domains the context lists under \"services this card may call\" (homeassistant.* is not allowed). Turning things off means one Mutation per domain, e.g. light.turn_off and switch.turn_off.",
+  "Light colour temperature is color_temp_kelvin (e.g. 2700 for warm). color_temp and kelvin were removed from Home Assistant; never send them.",
+  "Copy entity ids exactly from the context, domain included: a switch that powers lights stays switch.decorative_lights, never light.decorative_lights.",
+  "Fan speed is fan.set_percentage with percentage 0-100; fan.set_speed does not exist.",
   "Query only the domains a person controls (light, switch, fan, media_player, climate, cover) unless they ask for sensors.",
   "Keep screens focused: 6 to 25 statements.",
 ];
