@@ -15,6 +15,13 @@ const cardState = (page) => page.evaluate(`(() => { ${deep} const c = find(docum
 const lightState = (page, id) => page.evaluate(`document.querySelector("home-assistant").hass.states["${id}"].state`);
 const log = (...args) => console.log(...args);
 
+const lightsOn = (page) =>
+  page.evaluate(`(async () => {
+    const hass = document.querySelector("home-assistant").hass;
+    await hass.callService("light", "turn_on", { entity_id: ["light.ceiling_lights", "light.living_room_rgbww_lights", "light.kitchen_lights"] });
+    await hass.callService("switch", "turn_on", { entity_id: "switch.decorative_lights" });
+  })()`);
+
 async function open(browser, scheme = "light") {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1100 }, colorScheme: scheme, serviceWorkers: "block" });
   await page.goto(`${base}/openui-demo/openui`, { waitUntil: "networkidle" });
@@ -40,6 +47,7 @@ async function playDemo(page, demo, name) {
   const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
   for (const demo of DEMOS) {
     const page = await open(browser);
+    if (demo === DEMOS[0]) await lightsOn(page).then(() => page.waitForTimeout(1000));
     await playDemo(page, demo, demo.id);
     if (demo.id === "whats-on") {
       // A real service call: the demo's lights go off.
@@ -49,6 +57,21 @@ async function playDemo(page, demo, name) {
       const after = await lightState(page, "light.ceiling_lights");
       log(`button "${demo.button}": light.ceiling_lights ${before} -> ${after}`);
       await page.screenshot({ path: `${out}/whats-on-4-after-click.png`, fullPage: true });
+      // Lights back on, so the later shots show a lived-in home.
+      await lightsOn(page);
+    }
+    if (demo.id === "evening") {
+      // Keep saves the program into the dashboard; a reload renders it with no model call.
+      await page.locator("openui-card").first().locator("ha-button", { hasText: "Keep" }).click();
+      await page.waitForTimeout(1500);
+      await page.reload({ waitUntil: "networkidle" });
+      await page.waitForTimeout(3000);
+      await page.screenshot({ path: `${out}/evening-4-kept-reload.png`, fullPage: true });
+      const kept = await cardState(page);
+      log(`kept: reload shows ${kept.program ? kept.program.split("\n").length : 0} program lines, status "${kept.status}"`);
+      // Put the demo dashboard back.
+      const dashboard = JSON.stringify(require("../demo/dashboard.json"));
+      await page.evaluate(`document.querySelector("home-assistant").hass.callWS({ type: "lovelace/config/save", url_path: "openui-demo", config: ${dashboard} })`);
     }
     await page.close();
   }
