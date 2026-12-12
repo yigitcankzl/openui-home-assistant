@@ -197,14 +197,15 @@ export class TreeRenderer {
       case "Select":
         return this.select(key, item, formName);
       case "Entity":
+        if (!this.ready(str(p.entity_id), item)) return this.placeholder(key);
         return this.card(key, item, tileConfig(str(p.entity_id)));
-      case "History":
-        return this.card(key, item, {
-          type: "history-graph",
-          entities: (Array.isArray(p.entity_ids) ? p.entity_ids : []).map(str).filter(Boolean),
-          hours_to_show: num(p.hours, 24),
-        });
+      case "History": {
+        const ids = (Array.isArray(p.entity_ids) ? p.entity_ids : []).map(str).filter((id) => this.ready(id, item));
+        if (!ids.length) return this.placeholder(key);
+        return this.card(key, item, { type: "history-graph", entities: ids, hours_to_show: num(p.hours, 24) });
+      }
       case "Gauge":
+        if (!this.ready(str(p.entity_id), item)) return this.placeholder(key);
         return this.card(key, item, { type: "gauge", entity: str(p.entity_id), min: num(p.min, 0), max: num(p.max, 100), needle: true });
       default:
         this.unknown.push(item.typeName);
@@ -267,10 +268,15 @@ export class TreeRenderer {
     if (slot.sig !== sig) {
       slot.sig = sig;
       this.stats.configured++;
+      // An error card stays one whatever config it gets, so a card that failed is created again.
+      let ok = slot.el.localName !== "hui-error-card";
       try {
-        (slot.el as CardElement).setConfig?.(config);
+        if (ok) (slot.el as CardElement).setConfig?.(config);
       } catch {
-        // HA cards throw on a config they reject; the helper turns that into its error card.
+        ok = false;
+      }
+      if (!ok) {
+        // HA cards throw on a config they reject; the helper then returns its error card.
         const fresh = this.createCard(config);
         slot.el.replaceWith(fresh);
         slot.el = fresh;
@@ -284,11 +290,38 @@ export class TreeRenderer {
     const el = this.env.helpers.createCardElement(config);
     el.classList.add("oui-card");
     el.hass = this.env.hass;
+    // A card that loaded late or failed asks its parent to rebuild it. Rebuild only that card:
+    // let through, Lovelace would rebuild this whole OpenUI card and drop the stream.
+    el.addEventListener("ll-rebuild", (event) => {
+      event.stopPropagation();
+      const slot = [...this.slots.values()].find((s) => s.el === el);
+      if (!slot?.sig) return;
+      const fresh = this.createCard(JSON.parse(slot.sig));
+      el.replaceWith(fresh);
+      slot.el = fresh;
+    });
     return el;
+  }
+
+  /**
+   * An entity id is drawn once it is complete: a well-formed id that exists, or any id once its
+   * statement has finished (then the native card shows its own "entity not found" warning).
+   */
+  private ready(id: string, node: ElementNode): boolean {
+    if (!/^[a-z_]+\.[a-z0-9_]+$/.test(id)) return false;
+    const states = (this.env.hass as { states?: Record<string, unknown> } | undefined)?.states;
+    return Boolean(states?.[id]) || !node.partial;
+  }
+
+  /** Where a card will land once its entity id has streamed in. */
+  private placeholder(key: string): HTMLElement {
+    return this.slot(key, "placeholder", () => ({ el: div("oui-skeleton small") })).el;
   }
 
   private text(key: string, text: string, variant: "body" | "heading", mode: Mode, node?: ElementNode): HTMLElement {
     if (mode === "card") {
+      // The markdown and heading cards reject empty text: the first frames of `Text("` wait.
+      if (!text.trim()) return this.placeholder(key);
       return variant === "heading"
         ? this.card(key, node ?? null, { type: "heading", heading: text, heading_style: "subtitle" })
         : this.card(key, node ?? null, { type: "markdown", content: escapeMarkdown(text) });

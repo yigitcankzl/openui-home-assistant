@@ -341,9 +341,9 @@ export class OpenUICard extends LitElement {
     }
   }
 
-  private onServiceCall({ domain, service, data }: ServiceCall): void {
+  private onServiceCall({ domain, service, data, error }: ServiceCall): void {
     const target = data.entity_id ? ` → ${[data.entity_id].flat().join(", ")}` : "";
-    this.toast(`Called ${domain}.${service}${target}`);
+    this.toast(error ? `${domain}.${service} failed: ${error}` : `Called ${domain}.${service}${target}`);
   }
 
   private toast(message: string): void {
@@ -367,6 +367,7 @@ export class OpenUICard extends LitElement {
 
   private submit(event: Event): void {
     event.preventDefault();
+    event.stopPropagation();
     const field = this.renderRoot.querySelector<HTMLInputElement>(".prompt-input");
     const prompt = field?.value ?? "";
     if (field) field.value = "";
@@ -407,15 +408,20 @@ export class OpenUICard extends LitElement {
           ${this._live === true ? html`<span class="badge live">Live model</span>` : nothing}
           ${this._live === false ? html`<span class="badge">Replay only</span>` : nothing}
         </div>
-        <form @submit=${this.submit}>
+        <div class="ask">
           <input
             class="prompt-input"
+            @keydown=${(e: KeyboardEvent) => {
+              // Keys stay here: the dashboard's own shortcuts must not see what is typed.
+              e.stopPropagation();
+              if (e.key === "Enter" && !e.isComposing) this.submit(e);
+            }}
             placeholder=${this.program ? "Change this screen… e.g. add the kitchen lights" : "Ask for a screen… e.g. set up evening mode for the living room"}
             ?disabled=${this._busy}
             aria-label="Ask OpenUI"
           />
-          <ha-button type="submit" ?loading=${this._busy} @click=${this.submit}>${this.program ? "Change" : "Ask"}</ha-button>
-        </form>
+          <ha-button ?loading=${this._busy} @click=${this.submit}>${this.program ? "Change" : "Ask"}</ha-button>
+        </div>
         <div class="demos">
           <span class="hint">Replay:</span>
           ${DEMOS.map(
@@ -469,7 +475,7 @@ export class OpenUICard extends LitElement {
         color: var(--success-color);
         background: color-mix(in srgb, var(--success-color, #43a047) 15%, transparent);
       }
-      form {
+      .ask {
         display: flex;
         gap: 8px;
         align-items: center;

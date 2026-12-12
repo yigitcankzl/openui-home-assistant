@@ -219,6 +219,9 @@ export const treeStyles = css`
     animation: oui-shimmer 1.2s linear infinite;
     opacity: 0.7;
   }
+  .oui-skeleton.small {
+    height: 56px;
+  }
   @keyframes oui-shimmer {
     from {
       background-position: 200% 0;

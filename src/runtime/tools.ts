@@ -30,6 +30,8 @@ export interface ServiceCall {
   domain: string;
   service: string;
   data: Record<string, unknown>;
+  /** Set when Home Assistant refused the call. */
+  error?: string;
 }
 
 export interface ToolOptions {
@@ -162,7 +164,13 @@ export function createTools(getHass: () => Hass | undefined, options: ToolOption
         throw new Error(`This card may not call ${domain}.${service}. Allowed domains: ${patterns.join(", ")}.`);
       }
       const data = args.data && typeof args.data === "object" ? (args.data as Record<string, unknown>) : {};
-      await hass().callService(domain, service, data);
+      try {
+        await hass().callService(domain, service, data);
+      } catch (error) {
+        const message = (error as { message?: string })?.message ?? String(error);
+        options.onServiceCall?.({ domain, service, data, error: message });
+        throw new Error(`${domain}.${service} failed: ${message}`);
+      }
       options.onServiceCall?.({ domain, service, data });
       return { ok: true };
     },

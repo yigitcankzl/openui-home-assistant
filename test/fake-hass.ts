@@ -84,7 +84,8 @@ export function stubHelpers(): CardHelpers & { created: Record<string, unknown>[
       try {
         el.setConfig(config);
       } catch {
-        el.dataset.type = "error";
+        // Like HA: a rejected config gives an error card.
+        return document.createElement("hui-error-card");
       }
       return el;
     },

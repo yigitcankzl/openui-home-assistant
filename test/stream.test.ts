@@ -84,4 +84,18 @@ describe("streaming", () => {
     expect(helpers.created).toHaveLength(1);
     expect(root.querySelector("stub-card")!.textContent).toContain("Hello world");
   });
+
+  it("holds a card back until its entity id is complete, so HA never gets a config it rejects", () => {
+    const helpers = stubHelpers();
+    const root = document.createElement("div");
+    const renderer = new TreeRenderer(root);
+    const session = new Session();
+    const hass = fakeHass();
+    for (const text of [`root = Stack([g])\ng = Gauge("`, `root = Stack([g])\ng = Gauge("sensor.outside_temperature")\n`]) {
+      const frame = session.frame(text, true);
+      renderer.render(frame.root, { helpers, hass, view: frame.view });
+    }
+    expect(root.querySelector("hui-error-card")).toBeNull();
+    expect(root.querySelector("stub-card")?.getAttribute("data-type")).toBe("gauge");
+  });
 });

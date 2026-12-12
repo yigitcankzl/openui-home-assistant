@@ -1,0 +1,62 @@
+// Screenshots of the demo HA: each replay demo at start, mid-stream and finished, a button that
+// changes a real demo light, a Keep + reload, and the dark theme.
+//   node scripts/shoot.cjs   (demo HA running, see demo/)
+const { chromium } = require(process.env.PLAYWRIGHT ?? "/home/kizil/Desktop/spinsmith/node_modules/playwright");
+
+const base = process.env.HA_URL ?? "http://localhost:8123";
+const out = "docs/shots";
+const DEMOS = ["evening", "whats-on", "energy", "tour"].map((id) => {
+  const demo = require(`../demos/${id}.json`);
+  return { ...demo, ms: demo.chunks.reduce((sum, [delay]) => sum + delay, 0), button: process.env.BUTTON ?? "off" };
+});
+
+const deep = `const find = (root, sel) => root.querySelector(sel) ?? [...root.querySelectorAll("*")].map((el) => el.shadowRoot && find(el.shadowRoot, sel)).find(Boolean);`;
+const cardState = (page) => page.evaluate(`(() => { ${deep} const c = find(document, "openui-card"); return { busy: c._busy, frames: c._stats.frames, status: c._status, program: c.program }; })()`);
+const lightState = (page, id) => page.evaluate(`document.querySelector("home-assistant").hass.states["${id}"].state`);
+const log = (...args) => console.log(...args);
+
+async function open(browser, scheme = "light") {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1100 }, colorScheme: scheme, serviceWorkers: "block" });
+  await page.goto(`${base}/openui-demo/openui`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(1500);
+  return page;
+}
+
+async function playDemo(page, demo, name) {
+  const card = page.locator("openui-card").first();
+  await page.screenshot({ path: `${out}/${name}-1-start.png` });
+  await card.locator(".chip", { hasText: demo.title }).click();
+  // Mid-stream: wait for about half the recorded time.
+  await page.waitForTimeout(demo.ms * 0.45);
+  await page.screenshot({ path: `${out}/${name}-2-mid.png`, fullPage: true });
+  for (let i = 0; i < 240 && (await cardState(page)).busy; i++) await page.waitForTimeout(250);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/${name}-3-done.png`, fullPage: true });
+  const state = await cardState(page);
+  log(`${name}: ${state.frames} frames, status "${state.status}"`);
+}
+
+(async () => {
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  for (const demo of DEMOS) {
+    const page = await open(browser);
+    await playDemo(page, demo, demo.id);
+    if (demo.id === "whats-on") {
+      // A real service call: the demo's lights go off.
+      const before = await lightState(page, "light.ceiling_lights");
+      await page.locator("openui-card").first().locator("ha-button", { hasText: demo.button }).first().click();
+      await page.waitForTimeout(2500);
+      const after = await lightState(page, "light.ceiling_lights");
+      log(`button "${demo.button}": light.ceiling_lights ${before} -> ${after}`);
+      await page.screenshot({ path: `${out}/whats-on-4-after-click.png`, fullPage: true });
+    }
+    await page.close();
+  }
+  const dark = await open(browser, "dark");
+  await playDemo(dark, DEMOS[0], `${DEMOS[0].id}-dark`);
+  await dark.close();
+  await browser.close();
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
