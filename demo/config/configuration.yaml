@@ -20,6 +20,9 @@ homeassistant:
 
 default_config:
 
+# Fake lights, climate, covers, sensors and energy statistics.
+demo:
+
 # The demo's look, a plain Home Assistant theme after Apple's Home app: a blurred wallpaper,
 # dark glass tiles that light up white when their device is on (openui-active-tile-* is read by
 # the OpenUI card), white bold section titles, Inter for SF Pro. demo/setup.py makes it the default.
