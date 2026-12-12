@@ -1,0 +1,38 @@
+{
+  "passed": 59,
+  "failed": 0,
+  "areas": {
+    "actions": {
+      "passed": 10,
+      "failed": 0
+    },
+    "editing": {
+      "passed": 5,
+      "failed": 0
+    },
+    "entry": {
+      "passed": 7,
+      "failed": 0
+    },
+    "errors": {
+      "passed": 12,
+      "failed": 0
+    },
+    "evaluation": {
+      "passed": 9,
+      "failed": 0
+    },
+    "grammar": {
+      "passed": 7,
+      "failed": 0
+    },
+    "state": {
+      "passed": 5,
+      "failed": 0
+    },
+    "streaming": {
+      "passed": 4,
+      "failed": 0
+    }
+  }
+}
