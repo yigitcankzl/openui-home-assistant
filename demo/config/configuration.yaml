@@ -1,0 +1,32 @@
+# Demo home for OpenUI for Home Assistant. No secrets here.
+homeassistant:
+  name: OpenUI Demo Home
+  unit_system: metric
+  currency: EUR
+  country: DE
+  language: en
+  time_zone: Europe/Berlin
+  auth_providers:
+    # Browsers on these networks open straight into the dashboard as the demo user.
+    - type: trusted_networks
+      trusted_networks:
+        - 127.0.0.1/32
+        - ::1/128
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+      allow_bypass_login: true
+    - type: homeassistant
+
+default_config:
+
+# Fake lights, climate, covers, sensors and energy statistics.
+demo:
+
+# Serves the card's JS, registers it on every dashboard, and streams model answers.
+openui:
+
+logger:
+  default: warning
+  logs:
+    custom_components.openui: info

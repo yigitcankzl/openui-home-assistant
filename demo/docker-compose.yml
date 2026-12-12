@@ -1,0 +1,24 @@
+# Demo Home Assistant with the openui integration and a dashboard that already has the OpenUI card.
+#   docker compose -f demo/docker-compose.yml up
+# then open http://localhost:8123 (trusted network: no login). Replay demos need no model.
+# For a live model, put OPENUI_LLM_API_BASE, OPENUI_LLM_API_KEY and OPENUI_LLM_MODEL in demo/model.env
+# (or point OPENUI_ENV_FILE at another file). The integration reads them when no config entry exists.
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: openui-ha-demo
+    restart: unless-stopped
+    ports:
+      - "8123:8123"
+    entrypoint: ["/bin/sh", "/demo/start.sh"]
+    environment:
+      TZ: Europe/Berlin
+    env_file:
+      - path: ${OPENUI_ENV_FILE:-./model.env}
+        required: false
+    volumes:
+      - ./config:/config
+      - ../custom_components/openui:/config/custom_components/openui:ro
+      - ./start.sh:/demo/start.sh:ro
+      - ./setup.py:/demo/setup.py:ro
+      - ./dashboard.json:/demo/dashboard.json:ro

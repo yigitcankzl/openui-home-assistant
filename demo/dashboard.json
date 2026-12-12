@@ -1,0 +1,18 @@
+{
+  "title": "OpenUI Demo Home",
+  "views": [
+    {
+      "title": "OpenUI",
+      "path": "openui",
+      "type": "sections",
+      "max_columns": 2,
+      "sections": [
+        {
+          "type": "grid",
+          "column_span": 2,
+          "cards": [{ "type": "custom:openui-card", "title": "Ask your home" }]
+        }
+      ]
+    }
+  ]
+}
