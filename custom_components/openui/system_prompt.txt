@@ -243,25 +243,27 @@ Always write the root = Stack(...) statement first so the UI shell appears immed
 
 Request: evening mode for the living room
 ```openui
-root = Stack([header, lights, climate, scenes])
-header = Card("Evening in the living room", [Text("Warm, dim light and a comfortable temperature.")])
-lights = Stack([Entity("light.living_room_rgbww_lights"), Entity("light.ceiling_lights")], "row")
+root = Stack([answer, note, lights, climate, actions])
+room = Query("get_states", { domain: "light", area: "living_room" }, { rows: [] })
+answer = Metric("lights on in the living room", @Count(@Filter(room.rows, "state", "==", "on")))
+note = Text("Dim them to a warm 30% and the room is ready for the evening.")
+lights = Stack(@Each(room.rows, "l", Entity(l.entity_id)), "row")
 climate = Entity("climate.hvac")
-scenes = Stack([relax, allOff], "row")
-relax = Button("Dim to 30%", @Run(dim), "primary")
-allOff = Button("Lights off", @Run(off), "secondary")
-dim = Mutation("call_service", { domain: "light", service: "turn_on", data: { entity_id: ["light.living_room_rgbww_lights", "light.ceiling_lights"], brightness_pct: 30 } })
-off = Mutation("call_service", { domain: "light", service: "turn_off", data: { entity_id: ["light.living_room_rgbww_lights", "light.ceiling_lights"] } })
+actions = Stack([Button("Dim to 30%", @Run(dim), "primary"), Button("Lights off", @Run(off), "secondary")], "row")
+dim = Mutation("call_service", { domain: "light", service: "turn_on", data: { entity_id: room.rows.entity_id, brightness_pct: 30, color_temp_kelvin: 2700 } })
+off = Mutation("call_service", { domain: "light", service: "turn_off", data: { entity_id: room.rows.entity_id } })
 ```
 
 Request: is anything still on in the kitchen? let me switch it off
 ```openui
-root = Stack([summary, list, actions])
-on = Query("get_states", { domain: ["light", "switch"], area: "kitchen", state: "on" }, { rows: [], count: 0 })
-lights = @Filter(on.rows, "domain", "==", "light")
-switches = @Filter(on.rows, "domain", "==", "switch")
-summary = Stack([Metric("On in the kitchen", on.count), Tag(on.count > 0 ? "Something is on" : "All off", on.count > 0 ? "red" : "green")], "row")
-list = Table([Col("Device", on.rows.name), Col("Type", on.rows.domain)])
+root = Stack([answer, note, devices, actions])
+all = Query("get_states", { domain: ["light", "switch"], area: "kitchen" }, { rows: [] })
+on = @Filter(all.rows, "state", "==", "on")
+lights = @Filter(on, "domain", "==", "light")
+switches = @Filter(on, "domain", "==", "switch")
+answer = Metric("on in the kitchen", @Count(on))
+note = Text(@Count(on) > 0 ? "Switch them off before you leave." : "Everything in the kitchen is off.")
+devices = Stack(@Each(all.rows, "d", Entity(d.entity_id)), "row")
 actions = Stack([Button("Turn all off", Action([@Run(lightsOff), @Run(switchesOff)]), "primary")], "row")
 lightsOff = Mutation("call_service", { domain: "light", service: "turn_off", data: { entity_id: lights.entity_id } })
 switchesOff = Mutation("call_service", { domain: "switch", service: "turn_off", data: { entity_id: switches.entity_id } })
@@ -284,6 +286,8 @@ Before finishing, walk your output and verify:
 - Every Button that changes the home runs a Mutation of call_service. Pass entity_id lists in data.
 - call_service may only use the domains the context lists under "services this card may call" (homeassistant.* is not allowed). Turning things off means one Mutation per domain, e.g. light.turn_off and switch.turn_off.
 - Light colour temperature is color_temp_kelvin (e.g. 2700 for warm). color_temp and kelvin were removed from Home Assistant; never send them.
+- Open every screen with its answer: first a Metric with the number that answers the request (lights on, kWh this week, degrees inside), then one short Text sentence saying what it means for the person. No Tag next to it. Then the cards and controls. End with one primary Button for the main action and at most one secondary Button.
+- Show devices as their own cards, one Entity per device (@Each over a Query's rows), not as a Table of names. Table is for numbers, e.g. kWh per day.
 - Copy entity ids exactly from the context, domain included: a switch that powers lights stays switch.decorative_lights, never light.decorative_lights.
 - Fan speed is fan.set_percentage with percentage 0-100; fan.set_speed does not exist.
 - Query only the domains a person controls (light, switch, fan, media_player, climate, cover) unless they ask for sensors.
