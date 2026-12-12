@@ -14,3 +14,6 @@ demo/config/deps/
 demo/config/tts/
 demo/config/.cloud/
 demo/config/blueprints/
+demo/model.env
+demo/config/*
+!demo/config/configuration.yaml
