@@ -25,6 +25,8 @@ export interface OpenUICardConfig {
   demo?: string;
   allowed_domains?: string[];
   show_source?: boolean;
+  /** Compact look: tiles without their control strip, plain text, the first Metric large. */
+  compact?: boolean;
 }
 
 interface Stats {
@@ -202,6 +204,7 @@ export class OpenUICard extends LitElement {
       hass: this._hass,
       view: frame.view,
       pending: frame.result?.meta.unresolved.length ?? 0,
+      compact: this._config?.compact,
     });
     const ms = performance.now() - started;
     const frames = this._stats.frames + 1;
@@ -385,7 +388,7 @@ export class OpenUICard extends LitElement {
     const s = this._stats;
     return html`
       ${showPrompt ? this.renderPrompt() : nothing}
-      <div class="oui-screen"></div>
+      <div class="oui-screen ${this._config?.compact ? "oui-compact" : ""}"></div>
       <div class="footer">
         <span class="counter" title="Statements parsed · card elements reused across frames · average ms per frame">
           ${kept ? "Saved program · no model call · " : ""}${s.statements} statements · ${s.reused} reused · ${s.ms.toFixed(1)} ms/frame
@@ -399,7 +402,7 @@ export class OpenUICard extends LitElement {
           : nothing}
         ${kept && !this._editing
           ? html`<ha-button appearance="plain" size="s" @click=${() => (this._editing = true)}>Edit</ha-button>`
-          : html`<ha-button size="s" appearance="filled" ?disabled=${this._busy || !this.program || kept} @click=${() => this.keep()}>Keep</ha-button>`}
+          : html`<ha-button size="s" ?disabled=${this._busy || !this.program || kept} @click=${() => this.keep()}>Keep</ha-button>`}
       </div>
       ${this.demoId === "tour" && this.program && !this._busy ? this.renderConformance() : nothing}
     `;
@@ -482,6 +485,12 @@ export class OpenUICard extends LitElement {
         color: var(--success-color);
         background: color-mix(in srgb, var(--success-color, #43a047) 15%, transparent);
       }
+      @container style(--openui-header: large) {
+        .badge.live {
+          color: #fff;
+          background: color-mix(in srgb, var(--success-color) 70%, transparent);
+        }
+      }
       .ask {
         display: flex;
         gap: 8px;
@@ -499,6 +508,9 @@ export class OpenUICard extends LitElement {
         background: var(--secondary-background-color);
         color: var(--primary-text-color);
         outline: none;
+      }
+      .prompt-input::placeholder {
+        color: var(--secondary-text-color);
       }
       .prompt-input:focus {
         border-color: var(--primary-color);
@@ -568,6 +580,47 @@ export class OpenUICard extends LitElement {
         font-size: 12px;
         white-space: pre-wrap;
         word-break: break-word;
+      }
+      /* A theme that sets openui-header: large gets the prompt as a page header, not a boxed card:
+         section-style title, an iOS-like search field, glass pill chips (Chromium style queries;
+         elsewhere the boxed card stays). */
+      @container style(--openui-header: large) {
+        .prompt {
+          --ha-card-background: transparent;
+          --ha-card-backdrop-filter: none;
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0;
+          padding: 4px 0 0;
+          gap: 12px;
+        }
+        .title {
+          font-size: var(--ha-heading-card-title-font-size, 22px);
+          font-weight: var(--ha-heading-card-title-font-weight, 700);
+          color: var(--ha-heading-card-title-color, var(--primary-text-color));
+        }
+        .prompt-input {
+          height: 44px;
+          border: none;
+          border-radius: 12px;
+          padding: 0 16px;
+          font-size: var(--ha-font-size-l, 16px);
+        }
+        .ask ha-button {
+          --ha-button-height: 44px;
+        }
+        .hint {
+          display: none;
+        }
+        .chip {
+          height: 34px;
+          padding: 0 16px;
+          border: none;
+          border-radius: 17px;
+          font-size: var(--ha-font-size-m, 14px);
+          font-weight: var(--ha-font-weight-medium, 500);
+          background: var(--secondary-background-color);
+          backdrop-filter: var(--ha-card-backdrop-filter, none);
+        }
       }
       .conformance {
         padding: 0 4px;

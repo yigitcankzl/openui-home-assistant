@@ -3,13 +3,13 @@ import { Session } from "../src/runtime/session";
 import { TreeRenderer } from "../src/render/renderer";
 import { fakeHass, stubHelpers, type StubCard } from "./fake-hass";
 
-function draw(program: string) {
+function draw(program: string, options: { compact?: boolean; hass?: unknown } = {}) {
   const helpers = stubHelpers();
   const root = document.createElement("div");
   const renderer = new TreeRenderer(root);
   const session = new Session();
   const frame = session.frame(program, false);
-  renderer.render(frame.root, { helpers, hass: fakeHass(), view: frame.view });
+  renderer.render(frame.root, { helpers, hass: options.hass ?? fakeHass(), view: frame.view, compact: options.compact });
   return { root, renderer, helpers, session };
 }
 
@@ -26,6 +26,24 @@ g = Gauge("sensor.outside_temperature", -10, 40)`);
       { type: "history-graph", entities: ["sensor.outside_temperature"], hours_to_show: 48 },
       { type: "gauge", entity: "sensor.outside_temperature", min: -10, max: 40, needle: true },
     ]);
+  });
+
+  it("compact: tiles without features, the ones that are on marked, plain text, the first Metric as hero", () => {
+    const program = `root = Stack([a, b])
+a = Entity("light.kitchen_lights")
+b = Entity("light.ceiling_lights")`;
+    const { root } = draw(program, { compact: true, hass: fakeHass().setState("light.ceiling_lights", "off") });
+    expect(configs(root)).toEqual([
+      { type: "tile", entity: "light.kitchen_lights" },
+      { type: "tile", entity: "light.ceiling_lights" },
+    ]);
+    expect([...root.querySelectorAll("stub-card")].map((el) => el.hasAttribute("data-active"))).toEqual([true, false]);
+    const more = draw(`root = Stack([m, t, n])
+m = Metric("Lights on", 2)
+t = Text("Two lights are on.")
+n = Metric("Switches on", 1)`, { compact: true });
+    expect([...more.root.querySelectorAll(".oui-metric")].map((el) => el.classList.contains("hero"))).toEqual([true, false]);
+    expect(configs(more.root)).toEqual([{ type: "markdown", content: "Two lights are on\\.", text_only: true }]);
   });
 
   it("maps Card to a heading card over its children, Text to markdown, Table to a GFM table", () => {

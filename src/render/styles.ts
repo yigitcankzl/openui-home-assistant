@@ -35,6 +35,74 @@ export const treeStyles = css`
     min-width: 0;
   }
 
+  /* A tile whose entity is on can take its own card colours from the theme (both optional). */
+  .oui-screen {
+    --oui-card-background: var(--ha-card-background, var(--card-background-color, #fff));
+    --oui-text: var(--primary-text-color);
+    --oui-text-2: var(--secondary-text-color);
+  }
+  .oui-card[data-active] {
+    --ha-card-background: var(--openui-active-tile-background, var(--oui-card-background));
+    --primary-text-color: var(--openui-active-tile-text-color, var(--oui-text));
+    --secondary-text-color: var(--openui-active-tile-secondary-text-color, var(--oui-text-2));
+  }
+
+  /* Compact tiles flow in a grid of four, like a phone's home app; anything else takes a full row. */
+  .oui-compact .oui-stack-column,
+  .oui-compact.oui-screen {
+    flex-direction: row;
+    flex-wrap: wrap;
+    column-gap: var(--horizontal-stack-card-gap, var(--stack-card-gap, 8px));
+  }
+  .oui-compact .oui-stack-column > *,
+  .oui-compact.oui-screen > * {
+    flex: 1 1 100%;
+  }
+  .oui-compact .oui-stack-column > hui-tile-card,
+  .oui-compact.oui-screen > hui-tile-card,
+  .oui-compact .oui-stack-row.card > hui-tile-card {
+    flex: 0 1 calc((100% - 3 * var(--horizontal-stack-card-gap, var(--stack-card-gap, 8px))) / 4);
+  }
+
+  /* Compact: the screen's answer, a large number with its label beside it, no card around it. */
+  .oui-compact .oui-metric.hero {
+    --ha-card-background: transparent;
+    --ha-card-backdrop-filter: none;
+    --ha-card-box-shadow: none;
+    --ha-card-border-width: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 14px;
+    padding: 4px 4px 2px;
+  }
+  .oui-compact .oui-metric.hero .value {
+    order: -1;
+    font-size: 64px;
+    font-weight: var(--ha-font-weight-bold, 700);
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    text-decoration: underline;
+    text-decoration-color: var(--primary-color);
+    text-decoration-thickness: 6px;
+    text-underline-offset: 10px;
+  }
+  .oui-compact .oui-metric.hero .label {
+    font-size: var(--ha-font-size-xl, 20px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--oui-text);
+  }
+  /* Compact: a row of only buttons sits on the page, not in a card. */
+  .oui-compact .oui-group:not(:has(.oui-controls > :not(.oui-button))) {
+    --ha-card-background: transparent;
+    --ha-card-backdrop-filter: none;
+    --ha-card-box-shadow: none;
+    --ha-card-border-width: 0;
+  }
+  .oui-compact .oui-group:not(:has(.oui-controls > :not(.oui-button))) .oui-controls {
+    padding: 4px 0;
+  }
+
   /* New cards fade in once, where they land. Nothing above them moves. */
   .oui-screen > *,
   .oui-stack-column > *,
@@ -118,6 +186,13 @@ export const treeStyles = css`
     background: color-mix(in srgb, var(--disabled-color, #9e9e9e) 22%, transparent);
   }
   .oui-tag.green {
+      background: var(--success-color);
+    }
+    .oui-tag.red {
+      background: var(--error-color);
+    }
+  }
+  .oui-tag.green {
     color: var(--success-color, #43a047);
     background: color-mix(in srgb, var(--success-color, #43a047) 18%, transparent);
   }
@@ -126,7 +201,13 @@ export const treeStyles = css`
     background: color-mix(in srgb, var(--error-color, #db4437) 18%, transparent);
   }
 
-  .oui-table {
+  @container style(--openui-header: large) {
+    .oui-tag,
+    .oui-tag.green,
+    .oui-tag.red {
+      color: #fff;
+    }
+    .oui-table {
     width: 100%;
     border-collapse: collapse;
     font-size: var(--ha-font-size-m, 14px);

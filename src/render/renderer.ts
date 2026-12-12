@@ -25,6 +25,9 @@ export interface RenderEnv {
   view: RendererView | null;
   /** Statements referenced but not arrived yet: one skeleton shows below the tree. */
   pending?: number;
+  /** Compact look, like a phone's home app: tiles without their control strip, text without a
+   *  card around it, and the first Metric drawn large as the screen's answer. */
+  compact?: boolean;
 }
 
 export interface FrameStats {
@@ -78,6 +81,7 @@ export class TreeRenderer {
   private next = new Map<string, Slot>();
   private stats: FrameStats = { elements: 0, created: 0, reused: 0, configured: 0 };
   private env!: RenderEnv;
+  private heroDrawn = false;
   private fields = new Map<string, Field[]>();
   /** Validation messages by form ("" for page level), then field name. */
   private errors = new Map<string, Map<string, string>>();
@@ -95,6 +99,7 @@ export class TreeRenderer {
     this.next = new Map();
     this.fields = new Map();
     this.unknown = [];
+    this.heroDrawn = false;
     this.stats = { elements: 0, created: 0, reused: 0, configured: 0 };
     const els = tree ? this.children([tree], "", "card", undefined) : [];
     if (env.pending && env.view?.isStreaming) els.push(this.skeleton());
@@ -198,7 +203,7 @@ export class TreeRenderer {
         return this.select(key, item, formName);
       case "Entity":
         if (!this.ready(str(p.entity_id), item)) return this.placeholder(key);
-        return this.card(key, item, tileConfig(str(p.entity_id)));
+        return this.tile(key, item, str(p.entity_id));
       case "History": {
         const ids = (Array.isArray(p.entity_ids) ? p.entity_ids : []).map(str).filter((id) => this.ready(id, item));
         if (!ids.length) return this.placeholder(key);
@@ -286,6 +291,14 @@ export class TreeRenderer {
     return slot.el;
   }
 
+  /** A tile marked data-active while its entity is on, so a theme can light up active tiles. */
+  private tile(key: string, node: ElementNode, entity: string): HTMLElement {
+    const el = this.card(key, node, tileConfig(entity, !this.env.compact));
+    const state = (this.env.hass as { states?: Record<string, { state?: string }> } | undefined)?.states?.[entity]?.state;
+    el.toggleAttribute("data-active", isActive(state));
+    return el;
+  }
+
   private createCard(config: Record<string, unknown>): HTMLElement {
     const el = this.env.helpers.createCardElement(config);
     el.classList.add("oui-card");
@@ -324,7 +337,7 @@ export class TreeRenderer {
       if (!text.trim()) return this.placeholder(key);
       return variant === "heading"
         ? this.card(key, node ?? null, { type: "heading", heading: text, heading_style: "subtitle" })
-        : this.card(key, node ?? null, { type: "markdown", content: escapeMarkdown(text) });
+        : this.card(key, node ?? null, { type: "markdown", content: escapeMarkdown(text), ...(this.env.compact ? { text_only: true } : {}) });
     }
     const slot = this.slot(key, `text:${variant}`, () => ({ el: div(`oui-text ${variant}`) }));
     if (node) slot.node = node;
@@ -357,6 +370,9 @@ export class TreeRenderer {
       return { el };
     });
     slot.node = node;
+    // Compact: the first Metric of the screen is its answer, drawn large.
+    slot.el.classList.toggle("hero", Boolean(this.env.compact) && !this.heroDrawn);
+    this.heroDrawn = true;
     const [label, value] = Array.from(slot.el.children) as HTMLElement[];
     const text = formatNumber(node.props.value);
     if (label.textContent !== str(node.props.label)) label.textContent = str(node.props.label);
@@ -552,8 +568,15 @@ export class TreeRenderer {
 
 // ── Mapping helpers ──
 
-/** Tile card for one entity, with the feature HA shows for its domain. */
-export function tileConfig(entity: string): Record<string, unknown> {
+const INACTIVE = ["off", "closed", "locked", "idle", "standby", "paused", "unavailable", "unknown", "not_home"];
+
+/** Whether an entity's state counts as on (lights on, covers open, climate running, media playing). */
+export function isActive(state: string | undefined): boolean {
+  return state !== undefined && !INACTIVE.includes(state);
+}
+
+/** Tile card for one entity, with the feature HA shows for its domain unless features are off. */
+export function tileConfig(entity: string, features = true): Record<string, unknown> {
   const domain = entity.split(".")[0];
   const feature: Record<string, string> = {
     light: "light-brightness",
@@ -562,7 +585,7 @@ export function tileConfig(entity: string): Record<string, unknown> {
     fan: "fan-speed",
   };
   const config: Record<string, unknown> = { type: "tile", entity };
-  if (feature[domain]) {
+  if (features && feature[domain]) {
     config.features = [{ type: feature[domain] }];
     config.features_position = "bottom";
   }
