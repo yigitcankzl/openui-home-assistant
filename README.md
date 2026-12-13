@@ -23,6 +23,13 @@ gauge, markdown and heading cards and its own `ha-button`, `ha-input` and `ha-se
   changed. Layout is append-only, frames are coalesced to one per animation frame, and the footer counts statements,
   reused elements and ms per frame.
 
+## Live demo
+
+**<https://openui-ha.yigitcankzl.dev>** opens straight into the demo dashboard, no login. It is a real Home Assistant
+(2026.12.2) with the integration and the demo platform's devices, running the replay demos (no live model on the
+public instance). Every visitor shares one home: what you turn off comes back five minutes later, and the whole home
+resets every night. Visitors are not admins, so Keep is off there; try it in the Docker demo below.
+
 ## Judge quick start (Docker, one command)
 
 ```sh
@@ -196,6 +203,7 @@ src/render/                tree → HA cards and elements (keyed diff), styles
 src/card/                  the Lovelace card, Keep, the visual editor
 demos/                     recorded streams      demo/  Docker demo Home Assistant
 test/  tests/              vitest and pytest     scripts/  conformance, prompt, record, shoot
+deploy/                    the public demo (scripts/deploy-bundle.sh packs it for a host behind a proxy)
 ```
 
 Limits: Keep needs a storage-mode dashboard and an admin user; `Stack` is a themed flex layout rather than a stack
