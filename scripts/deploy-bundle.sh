@@ -52,6 +52,64 @@ http:
     - 127.0.0.1
 """)
 swap("recorder:\n", "recorder:\n  purge_keep_days: 1\n")
+s += """
+# Public demo only. Every visitor shares one home: whatever a visitor turns off or dims comes back
+# five minutes later, so the next one still finds something to switch off. Notifications (the demo
+# platform's example, failed logins from scanners with their IP) are cleared every minute.
+automation:
+  - alias: Demo lights come back on
+    triggers:
+      - trigger: state
+        entity_id: &lights
+          - light.ceiling_lights
+          - light.living_room_rgbww_lights
+          - light.kitchen_lights
+          - light.office_rgbw_lights
+          - light.entrance_color_white_lights
+        to: "off"
+        for: "00:05:00"
+      - trigger: numeric_state
+        entity_id: *lights
+        attribute: brightness
+        below: 150
+        for: "00:05:00"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: "{{ trigger.entity_id }}"
+        data:
+          brightness_pct: 85
+  - alias: Demo switch and window come back
+    triggers:
+      - trigger: state
+        entity_id: switch.decorative_lights
+        to: "off"
+        for: "00:05:00"
+        id: switch
+      - trigger: state
+        entity_id: cover.living_room_window
+        to: closed
+        for: "00:05:00"
+        id: cover
+    actions:
+      - if:
+          - condition: trigger
+            id: switch
+        then:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.decorative_lights
+        else:
+          - action: cover.open_cover
+            target:
+              entity_id: cover.living_room_window
+  - alias: Demo notifications stay clear
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    actions:
+      - action: persistent_notification.dismiss_all
+"""
 open(dst, "w", encoding="utf-8").write(s)
 PY
 tar -C dist -czf dist/openui-ha-deploy.tar.gz openui-ha-deploy
