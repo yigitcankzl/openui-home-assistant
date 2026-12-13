@@ -53,12 +53,14 @@ and key, then `docker compose -f demo/docker-compose.yml up -d` again. The key s
 
 ## Screenshots
 
-From the Docker demo (Home Assistant 2026.12.2), taken by `scripts/shoot.cjs` and `scripts/shoot-picker.cjs`.
+From the Docker demo (Home Assistant 2026.12.2), taken by `scripts/shoot.cjs` and `scripts/shoot-picker.cjs`. The
+demo dashboard uses a plain Home Assistant theme (demo/config/configuration.yaml) and the card's `compact: true`
+option; colours come from theme variables only.
 
 | | |
 | --- | --- |
-| ![Evening mode, mid-stream: finished cards above, one skeleton below](docs/shots/evening-2-mid.png) | ![Evening mode, dark theme](docs/shots/evening-dark-3-done.png) |
-| Mid-stream: finished cards stay put, one skeleton waits below | The same screen in the dark theme, colours from theme variables only |
+| ![Evening mode, mid-stream: the answer and note are in, one skeleton below](docs/shots/evening-2-mid.png) | ![What's on, before the button](docs/shots/whats-on-3-done.png) |
+| Mid-stream: finished cards stay put, one skeleton waits below | What's on: the answer first, then each device that is on as its own tile, live |
 | ![What's on, after Turn all off](docs/shots/whats-on-4-after-click.png) | ![Energy this week](docs/shots/energy-3-done.png) |
 | What's on, after **Turn all off**: two real service calls, the Query refetched by itself | Energy this week: statistics through `get_history`, a `history-graph` card, a table per day |
 | ![Spec tour](docs/shots/tour-3-done.png) | ![Kept program after reload](docs/shots/evening-4-kept-reload.png) |

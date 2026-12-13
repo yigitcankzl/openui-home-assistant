@@ -1,5 +1,5 @@
 // Screenshots of the demo HA: each replay demo at start, mid-stream and finished, a button that
-// changes a real demo light, a Keep + reload, and the dark theme.
+// changes a real demo light, and a Keep + reload.
 //   node scripts/shoot.cjs   (demo HA running, see demo/)
 const { chromium } = require(process.env.PLAYWRIGHT ?? "playwright");
 
@@ -75,9 +75,6 @@ async function playDemo(page, demo, name) {
     }
     await page.close();
   }
-  const dark = await open(browser, "dark");
-  await playDemo(dark, DEMOS[0], `${DEMOS[0].id}-dark`);
-  await dark.close();
   await browser.close();
 })().catch((error) => {
   console.error(error);
