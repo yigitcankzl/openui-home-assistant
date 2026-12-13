@@ -146,6 +146,9 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
         # Open the OpenUI dashboard first, for every user.
         await ws.call({"type": "frontend/set_system_data", "key": "core", "value": {"default_panel": DASHBOARD}})
         if PUBLIC:
+            # Home Assistant 2026.12 moves the http: YAML (the reverse-proxy settings) into a pending
+            # config and reverts it after five minutes unless an admin promotes it.
+            await ws.call({"type": "http/config/promote"})
             demo = await ws.call({"type": "config/auth/create", "name": "Demo", "group_ids": ["system-users"], "local_only": False})
             user_id = demo["user"]["id"]
             with open("/config/trusted_users.yaml", "w", encoding="utf-8") as file:

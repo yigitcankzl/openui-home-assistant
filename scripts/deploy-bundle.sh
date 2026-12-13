@@ -44,11 +44,14 @@ swap("""    # Browsers on these networks open straight into the dashboard as the
 """)
 swap("default_config:\n", """default_config:
 
-# Behind Caddy on the compose network.
+# Behind Caddy on the compose network (any private range Docker may pick; no port is published,
+# so the proxy is the only way in). demo/setup.py promotes this pending http config on first boot.
 http:
   use_x_forwarded_for: true
   trusted_proxies:
     - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 10.0.0.0/8
     - 127.0.0.1
 """)
 swap("recorder:\n", "recorder:\n  purge_keep_days: 1\n")
