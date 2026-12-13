@@ -23,6 +23,13 @@ gauge, markdown and heading cards and its own `ha-button`, `ha-input` and `ha-se
   changed. Layout is append-only, frames are coalesced to one per animation frame, and the footer counts statements,
   reused elements and ms per frame.
 
+## Video
+
+[![OpenUI for Home Assistant, the 61 second story](https://img.youtube.com/vi/psOQxfjjaao/maxresdefault.jpg)](https://youtu.be/psOQxfjjaao)
+
+<https://youtu.be/psOQxfjjaao>, 61 s: a screen streams in, Dim really dims, an edit adds only a gauge, Keep survives a
+reload, What's on turns everything off live, and the OpenUI Lang behind it.
+
 ## Live demo
 
 **<https://openui-ha.yigitcankzl.dev>** opens straight into the demo dashboard, no login. It is a real Home Assistant
