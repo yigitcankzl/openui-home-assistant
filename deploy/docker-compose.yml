@@ -1,0 +1,24 @@
+# The public demo of OpenUI for Home Assistant, behind a reverse proxy (Caddy) on the same compose
+# network: no published port. Built by scripts/deploy-bundle.sh, which lays the files out like this:
+#   config.pristine/  configuration.yaml for the public demo, trusted_users.yaml (filled on first boot)
+#   config/           Home Assistant's live config; reset.sh restores it from config.pristine/
+#   openui/ demo/ theme/   the integration, the first-boot seeding, the dashboard look
+# A live model is optional: model.env with OPENUI_LLM_API_BASE, OPENUI_LLM_API_KEY, OPENUI_LLM_MODEL.
+services:
+  ha:
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
+    restart: unless-stopped
+    mem_limit: 700m
+    entrypoint: ["/bin/sh", "/demo/start.sh"]
+    environment:
+      TZ: Europe/Berlin
+      OPENUI_DEMO_PUBLIC: "1"
+      OPENUI_RATE_LIMIT_PER_HOUR: "30"
+    env_file:
+      - path: ./model.env
+        required: false
+    volumes:
+      - ./config:/config
+      - ./openui:/config/custom_components/openui:ro
+      - ./demo:/demo:ro
+      - ./theme:/config/www/openui-theme:ro

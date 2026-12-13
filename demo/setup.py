@@ -5,11 +5,16 @@ Runs inside the Home Assistant container next to it (see start.sh). Does nothing
 import asyncio
 import json
 import math
+import os
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import aiohttp
 
 URL = "http://127.0.0.1:8123"
+# The public demo (deploy/): the owner gets a random password kept in /config, and visitors are a
+# separate Demo user without admin rights, signed in by trusted_networks (deploy/configuration.yaml).
+PUBLIC = os.environ.get("OPENUI_DEMO_PUBLIC") == "1"
 CLIENT = f"{URL}/"
 DASHBOARD = "openui-demo"
 # The demo integration creates these areas but leaves its entities unassigned.
@@ -140,6 +145,26 @@ async def seed(session: aiohttp.ClientSession, token: str, dashboard: dict) -> N
         await ws.call({"type": "call_service", "domain": "frontend", "service": "set_theme", "service_data": {"name": "OpenUI Home"}})
         # Open the OpenUI dashboard first, for every user.
         await ws.call({"type": "frontend/set_system_data", "key": "core", "value": {"default_panel": DASHBOARD}})
+        if PUBLIC:
+            demo = await ws.call({"type": "config/auth/create", "name": "Demo", "group_ids": ["system-users"], "local_only": False})
+            user_id = demo["user"]["id"]
+            with open("/config/trusted_users.yaml", "w", encoding="utf-8") as file:
+                file.write(f'"0.0.0.0/0": ["{user_id}"]\n"::/0": ["{user_id}"]\n')
+            # trusted_users is read at start: restart once to sign visitors in as Demo. The restart
+            # closes this socket, so the call gets no reply.
+            ws.id += 1
+            await socket.send_json({"id": ws.id, "type": "call_service", "domain": "homeassistant", "service": "restart", "service_data": {}})
+
+
+def owner() -> dict:
+    """The onboarding user: the local demo's documented login, or a random admin for the public demo."""
+    if not PUBLIC:
+        return {"name": "Demo", "username": "demo", "password": "openui-demo"}
+    password = secrets.token_urlsafe(24)
+    path = "/config/admin-password.txt"
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        file.write(f"admin {password}\n")
+    return {"name": "Admin", "username": "admin", "password": password}
 
 
 async def main() -> None:
@@ -149,7 +174,7 @@ async def main() -> None:
             return
         async with session.post(
             f"{URL}/api/onboarding/users",
-            json={"client_id": CLIENT, "name": "Demo", "username": "demo", "password": "openui-demo", "language": "en"},
+            json={"client_id": CLIENT, **owner(), "language": "en"},
         ) as resp:
             code = (await resp.json())["auth_code"]
         async with session.post(
