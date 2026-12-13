@@ -1,6 +1,6 @@
 // The card picker entry (with its live preview) and the visual editor, in the demo HA.
 //   node scripts/shoot-picker.cjs docs/shots   (demo HA running; the click hits the section's add-card button at 1280x1000)
-const { chromium } = require("/home/kizil/Desktop/spinsmith/node_modules/playwright");
+const { chromium } = require(process.env.PLAYWRIGHT ?? "playwright");
 const out = process.argv[2] ?? "docs/shots";
 (async () => {
   const b = await chromium.launch({ headless: true, args: ["--mute-audio"] });

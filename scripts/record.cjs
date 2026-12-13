@@ -2,7 +2,7 @@
 //   node scripts/record.cjs <id> "<title>" "<prompt>"   (demo HA running with a model, see demo/)
 // Saves demos/<id>.json and docs/shots/record-<id>.png. Never sees the model key: HA holds it.
 const { writeFileSync } = require("node:fs");
-const { chromium } = require(process.env.PLAYWRIGHT ?? "/home/kizil/Desktop/spinsmith/node_modules/playwright");
+const { chromium } = require(process.env.PLAYWRIGHT ?? "playwright");
 
 const [id, title, prompt] = process.argv.slice(2);
 const base = process.env.HA_URL ?? "http://localhost:8123";

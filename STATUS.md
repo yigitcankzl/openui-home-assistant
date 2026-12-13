@@ -118,7 +118,7 @@ cd demo && docker compose up -d                     # replay only
 OPENUI_ENV_FILE=/path/to/model.env docker compose up -d   # with a live model (OPENUI_LLM_* vars)
 docker compose down
 
-# With the demo running (Playwright from PLAYWRIGHT=..., default the spinsmith checkout)
+# With the demo running (Playwright from npm, or PLAYWRIGHT=/path/to/playwright)
 node scripts/record.cjs <id> "<title>" "<prompt>"   # record a live stream into demos/<id>.json
 node scripts/shoot.cjs                              # docs/shots: demos, click, Keep + reload, dark
 node scripts/shoot-picker.cjs                       # docs/shots: card picker and editor

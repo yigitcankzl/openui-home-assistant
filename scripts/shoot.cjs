@@ -1,7 +1,7 @@
 // Screenshots of the demo HA: each replay demo at start, mid-stream and finished, a button that
 // changes a real demo light, a Keep + reload, and the dark theme.
 //   node scripts/shoot.cjs   (demo HA running, see demo/)
-const { chromium } = require(process.env.PLAYWRIGHT ?? "/home/kizil/Desktop/spinsmith/node_modules/playwright");
+const { chromium } = require(process.env.PLAYWRIGHT ?? "playwright");
 
 const base = process.env.HA_URL ?? "http://localhost:8123";
 const out = "docs/shots";
