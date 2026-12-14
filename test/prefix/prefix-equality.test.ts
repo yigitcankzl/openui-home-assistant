@@ -36,7 +36,10 @@ function domText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
   if (node.nodeType !== Node.ELEMENT_NODE) return "";
   const el = node as Element;
-  const attrs = [...el.attributes].map((a) => `${a.name}="${a.value}"`).sort().join(" ");
+  // The one intended difference: a component that replaced its placeholder mid-stream keeps the
+  // placeholder's min-height until the stream ends (src/render/renderer.ts); a fresh render has none.
+  const value = (a: Attr) => (a.name === "style" ? a.value.replace(/min-height: [^;]+;? ?/, "").trim() : a.value);
+  const attrs = [...el.attributes].map((a) => `${a.name}="${value(a)}"`).filter((a) => a !== 'style=""').sort().join(" ");
   return `<${el.localName} ${attrs}>${[...el.childNodes].map(domText).join("")}</${el.localName}>`;
 }
 
@@ -60,8 +63,10 @@ function fresh(text: string, library?: Library) {
   return out;
 }
 
-/** Chunk sizes 1 to 40 characters: forty different streaming paths through the same text. */
-const SIZES = Array.from({ length: 40 }, (_, i) => i + 1);
+/** Chunk sizes 1 to 40 characters: forty different streaming paths through the same text.
+ *  PREFIX_SIZES=3,7 runs a quick subset (and does not stamp). */
+const quick = process.env.PREFIX_SIZES?.split(",").map(Number);
+const SIZES = quick ?? Array.from({ length: 40 }, (_, i) => i + 1);
 const stamp = { programs: corpus.length, chars: corpus.reduce((n, c) => n + c.text.length, 0), chunkSizes: "1..40", freshRenders: 0, comparisons: 0 };
 
 describe("streamed equals fresh at every prefix", () => {
@@ -94,6 +99,7 @@ describe("streamed equals fresh at every prefix", () => {
 });
 
 afterAll(() => {
+  if (quick) return;
   mkdirSync("src/generated", { recursive: true });
   writeFileSync("src/generated/prefix-equality.json", `${JSON.stringify(stamp, null, 2)}\n`);
 });
