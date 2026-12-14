@@ -62,7 +62,7 @@ function object(schema, bindings = new Set()) {
     const { default: fallback, ...rest } = prop;
     let code = zod(rest);
     if (fallback !== undefined) code += `.default(${lit(fallback)})`;
-    else if (!required.has(key)) code += ".optional()";
+    else if (!required.has(key)) code = /^\w+\.ref$/.test(code) ? `z.optional(${code})` : `${code}.optional()`;
     if (bindings.has(key)) code = `reactive(${code})`;
     return `${JSON.stringify(key)}: ${code}`;
   });

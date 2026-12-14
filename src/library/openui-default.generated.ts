@@ -277,7 +277,7 @@ export const Icon = defineComponent({
 export const ChipItem = defineComponent({
   name: "ChipItem",
   description: "A single selectable chip inside a Chips group, with a value, label and optional icon.",
-  props: z.object({ "value": z.string(), "label": z.string(), "icon": Icon.ref.optional(), "disabled": z.boolean().optional() }),
+  props: z.object({ "value": z.string(), "label": z.string(), "icon": z.optional(Icon.ref), "disabled": z.boolean().optional() }),
   component,
 });
 
@@ -410,7 +410,7 @@ export const MetricIndicatorInline = defineComponent({
 export const OverviewCardItem = defineComponent({
   name: "OverviewCardItem",
   description: "One overview card: a heading slot at the top (IconText, ImageText or Text) and an optional MetricIndicatorInline at the bottom.",
-  props: z.object({ "id": z.string().optional(), "top": z.union([IconText.ref, ImageText.ref, Text.ref]), "bottom": MetricIndicatorInline.ref.optional() }),
+  props: z.object({ "id": z.string().optional(), "top": z.union([IconText.ref, ImageText.ref, Text.ref]), "bottom": z.optional(MetricIndicatorInline.ref) }),
   component,
 });
 
@@ -424,7 +424,7 @@ export const OverviewCardBlock = defineComponent({
 export const Tag = defineComponent({
   name: "Tag",
   description: "Styled tag/badge with optional Icon and variant",
-  props: z.object({ "text": z.string(), "icon": Icon.ref.optional(), "size": z.enum(["sm","md","lg"]).optional(), "variant": z.enum(["neutral","info","success","warning","danger"]).optional() }),
+  props: z.object({ "text": z.string(), "icon": z.optional(Icon.ref), "size": z.enum(["sm","md","lg"]).optional(), "variant": z.enum(["neutral","info","success","warning","danger"]).optional() }),
   component,
 });
 
@@ -473,7 +473,7 @@ export const MetricIndicatorWithStrikethrough = defineComponent({
 export const CompositeCardItem = defineComponent({
   name: "CompositeCardItem",
   description: "A single card inside a CompositeCardBlock: an optional header (icon/image/text), a stack of body elements (text, metrics, charts, lists, tags), and an optional price/button footer.",
-  props: z.object({ "id": z.string().optional(), "header": z.union([IconText.ref, ImageText.ref, ImageTextLarge.ref, Text.ref, Image.ref]).optional(), "body": z.array(z.union([Text.ref, BoldText.ref, MetricIndicatorInline.ref, IconText.ref, Image.ref, AreaChart.ref, BarChart.ref, LineChart.ref, ListBlock.ref, TagBlock.ref, EntityList.ref])).default([]), "footer": z.object({ "price": z.union([BoldText.ref, MetricIndicatorWithStrikethrough.ref]).optional(), "button": Button.ref.optional() }).optional() }),
+  props: z.object({ "id": z.string().optional(), "header": z.union([IconText.ref, ImageText.ref, ImageTextLarge.ref, Text.ref, Image.ref]).optional(), "body": z.array(z.union([Text.ref, BoldText.ref, MetricIndicatorInline.ref, IconText.ref, Image.ref, AreaChart.ref, BarChart.ref, LineChart.ref, ListBlock.ref, TagBlock.ref, EntityList.ref])).default([]), "footer": z.object({ "price": z.union([BoldText.ref, MetricIndicatorWithStrikethrough.ref]).optional(), "button": z.optional(Button.ref) }).optional() }),
   component,
 });
 
@@ -487,7 +487,7 @@ export const CompositeCardBlock = defineComponent({
 export const VisualCardItem = defineComponent({
   name: "VisualCardItem",
   description: "A single photo-first card inside a VisualCardBlock: a BoldText body panel, an optional Tag, and a background image (bgImageSrc must be a real URL; bgImageAlt is its alt text).",
-  props: z.object({ "body": BoldText.ref, "id": z.string().optional(), "bgImageSrc": z.string().optional(), "tag": Tag.ref.optional(), "bgImageAlt": z.string().optional() }),
+  props: z.object({ "body": BoldText.ref, "id": z.string().optional(), "bgImageSrc": z.string().optional(), "tag": z.optional(Tag.ref), "bgImageAlt": z.string().optional() }),
   component,
 });
 

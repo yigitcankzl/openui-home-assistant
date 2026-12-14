@@ -27,6 +27,8 @@ export interface OpenUICardConfig {
   show_source?: boolean;
   /** Compact look: tiles without their control strip, plain text, the first Metric large. */
   compact?: boolean;
+  /** Sized placeholders while a screen streams (default on). */
+  placeholders?: boolean;
 }
 
 interface Stats {
@@ -203,7 +205,8 @@ export class OpenUICard extends LitElement {
       helpers: this.helpers,
       hass: this._hass,
       view: frame.view,
-      pending: frame.result?.meta.unresolved.length ?? 0,
+      pending: frame.pending,
+      placeholders: this._config?.placeholders !== false,
       compact: this._config?.compact,
     });
     const ms = performance.now() - started;

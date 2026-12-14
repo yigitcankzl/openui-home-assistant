@@ -53,7 +53,7 @@ describe("default library = react-ui 0.20.3 openuiLibrary", () => {
   });
 
   it("has upstream's JSON Schema (props, types, required, defaults)", () => {
-    expect(normalize(spec.schema)).toEqual(normalize(upstream.schema));
+    expect(normalize((spec as unknown as { schema: unknown }).schema)).toEqual(normalize(upstream.schema));
   });
 
   it("generates upstream's system prompt byte for byte", () => {

@@ -2,10 +2,14 @@
  * One rendered program: lang-core's renderer runtime driven the way its reference headless driver
  * does it (render, then mount the first time or commit, then render again). Parsing, evaluation,
  * state, queries, mutations and actions all happen inside lang-core.
+ *
+ * Each frame also says what is still to come, so the renderer can hold the place of every piece:
+ * statements referenced but not arrived (one placeholder each, where they will land), and
+ * components that read a Query with no data yet (a skeleton instead of "0 of 0").
  */
 import type { ActionEvent, ElementNode, OpenUIError, ParseResult } from "@openuidev/lang-core";
 import { createRendererRuntime, type RendererRuntime, type RendererView, type ToolProviderInput } from "@openuidev/lang-core/runtime";
-import { evaluate } from "@openuidev/lang-core";
+import { dataSources, evaluate } from "@openuidev/lang-core";
 import { library } from "../library/library";
 import type { Library } from "@openuidev/lang-core";
 
@@ -19,11 +23,29 @@ export interface SessionOptions {
   initialState?: () => Record<string, unknown> | undefined;
 }
 
+/** What is still to come in a frame. */
+export interface Pending {
+  /** Statements referenced but not arrived yet. */
+  unresolved: Set<string>;
+  /** Query statements with no data yet (still streaming, or the first fetch is running). */
+  queries: Set<string>;
+  /** Component ids whose own props read one of those queries, or a statement not arrived yet. */
+  waiting: Set<string>;
+  /** Non-component statements that read one, e.g. `tiles = @Each(lights.rows, ...)`. */
+  waitingNames: Set<string>;
+  /** Array-literal props, e.g. `Stack([a, b, Text("x")])`: the name written at each position (null
+   *  for an inline expression), by component id and prop. Lets a placeholder take its slot. */
+  slots: Map<string, Record<string, (string | null)[]>>;
+}
+
 export interface Frame {
   view: RendererView;
   root: ElementNode | null;
   result: ParseResult | null;
+  pending: Pending;
 }
+
+export const NOTHING_PENDING: Pending = { unresolved: new Set(), queries: new Set(), waiting: new Set(), waitingNames: new Set(), slots: new Map() };
 
 export class Session {
   readonly runtime: RendererRuntime;
@@ -60,7 +82,8 @@ export class Session {
       this.runtime.commit();
     }
     const { view, tree } = this.runtime.render(response, streaming);
-    return { view, root: tree.root, result: this.runtime.getParseResult() };
+    const result = this.runtime.getParseResult();
+    return { view, root: tree.root, result, pending: pendingOf(result, view) };
   }
 
   /** Query statements reading the given tools, so a state change can refetch only those. */
@@ -77,4 +100,96 @@ export class Session {
     this.stop();
     this.runtime.unmount();
   }
+}
+
+const memo = new WeakMap<object, Pending>();
+const identifiers = (text: string) => text.match(/[A-Za-z_]\w*/g) ?? [];
+
+/** What is still to come: unresolved references, queries without data and what reads them. */
+export function pendingOf(result: ParseResult | null, view: RendererView): Pending {
+  if (!result) return NOTHING_PENDING;
+  const snapshot = view.queryManager.getSnapshot();
+  const queries = new Set<string>();
+  for (const { statementId } of result.queryStatements ?? []) {
+    const firstLoad = snapshot.__openui_loading.includes(statementId) && !snapshot.__openui_refetching.includes(statementId);
+    if (view.isStreaming || !(statementId in snapshot) || firstLoad) queries.add(statementId);
+  }
+  const cached = memo.get(result);
+  if (cached && same(cached.queries, queries)) return cached;
+  const unresolved = new Set(result.meta.unresolved);
+  const waiting = new Set<string>();
+  const waitingNames = new Set<string>();
+  const slots = new Map<string, Record<string, (string | null)[]>>();
+  const sources = safeSources(result);
+  if (sources) {
+    // A formula waits when it names a waiting query, a waiting formula or a statement still to come.
+    const formulas = Object.entries(sources.formulas ?? {});
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const [name, text] of formulas) {
+        if (!waitingNames.has(name) && identifiers(text).some((id) => queries.has(id) || waitingNames.has(id) || unresolved.has(id))) {
+          waitingNames.add(name);
+          grew = true;
+        }
+      }
+    }
+    for (const [id, component] of Object.entries(sources.components)) {
+      const named: Record<string, (string | null)[]> = {};
+      for (const [prop, source] of Object.entries(component.props)) {
+        const names = arrayNames(source.expr);
+        // A list written out (`[a, b, Text("x")]`): each item holds its own place, the parent does not wait.
+        if (names) {
+          named[prop] = names;
+          continue;
+        }
+        if (source.queries.some((q) => queries.has(q)) || identifiers(source.expr).some((name) => unresolved.has(name) || waitingNames.has(name))) waiting.add(id);
+      }
+      if (Object.keys(named).length) slots.set(id, named);
+    }
+  }
+  const pending = { unresolved, queries, waiting, waitingNames, slots };
+  memo.set(result, pending);
+  return pending;
+}
+
+function safeSources(result: ParseResult) {
+  try {
+    return dataSources(result);
+  } catch {
+    return null;
+  }
+}
+
+const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+
+/** `[a, b, Text("x")]` (possibly still streaming, without its `]`) → ["a", "b", null]. */
+export function arrayNames(expr: string): (string | null)[] | null {
+  const text = expr.trim();
+  if (!text.startsWith("[")) return null;
+  const items: string[] = [];
+  let depth = 0;
+  let quote = false;
+  let current = "";
+  for (let i = 1; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      current += c;
+      if (c === "\\") current += text[++i] ?? "";
+      else if (c === '"') quote = false;
+      continue;
+    }
+    if (c === '"') quote = true;
+    else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) {
+      if (depth === 0) break;
+      depth--;
+    } else if (c === "," && depth === 0) {
+      items.push(current);
+      current = "";
+      continue;
+    }
+    current += c;
+  }
+  if (current.trim()) items.push(current);
+  return items.map((item) => (/^\s*[A-Za-z_]\w*\s*$/.test(item) ? item.trim() : null));
 }

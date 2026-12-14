@@ -1,17 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Session } from "../src/runtime/session";
-import { TreeRenderer } from "../src/render/renderer";
-import { fakeHass, stubHelpers, type StubCard } from "./fake-hass";
-
-function draw(program: string, options: { compact?: boolean; hass?: unknown } = {}) {
-  const helpers = stubHelpers();
-  const root = document.createElement("div");
-  const renderer = new TreeRenderer(root);
-  const session = new Session();
-  const frame = session.frame(program, false);
-  renderer.render(frame.root, { helpers, hass: options.hass ?? fakeHass(), view: frame.view, compact: options.compact });
-  return { root, renderer, helpers, session };
-}
+import { draw } from "./draw";
+import { fakeHass, type StubCard } from "./fake-hass";
 
 const configs = (root: HTMLElement) => [...root.querySelectorAll<StubCard>("stub-card")].map((card) => card.configs.at(-1));
 
@@ -28,6 +17,17 @@ g = Gauge("sensor.outside_temperature", -10, 40)`);
     ]);
   });
 
+  it("maps every other Home Assistant component to its built-in card", () => {
+    const { root, renderer } = draw(`root = Stack([Thermostat("climate.hvac"), LightDial("light.bed_light"), Humidifier("climate.hvac"), MediaControl("light.bed_light"), Weather("sensor.outside_temperature", "hourly"), AlarmPanel("light.bed_light"), EntityButton("switch.decorative_lights", "Deco"), Glance(["light.bed_light"], "Glance"), Entities(["light.bed_light", "switch.decorative_lights"], "Lights"), Sensor("sensor.outside_temperature", 12), StatisticsGraph(["sensor.outside_temperature"], "day", 7, "bar"), Statistic("sensor.outside_temperature", "mean", "yesterday"), Logbook(["light.bed_light"], 6), AreaCard("kitchen"), TodoList("light.bed_light"), Calendar(["light.bed_light"], "listWeek"), MapCard(["light.bed_light"], 2)])`);
+    expect(renderer.unknown).toEqual([]);
+    expect(configs(root).map((c) => c?.type)).toEqual([
+      "thermostat", "light", "humidifier", "media-control", "weather-forecast", "alarm-panel", "button", "glance", "entities", "sensor",
+      "statistics-graph", "statistic", "logbook", "area", "todo-list", "calendar", "map",
+    ]);
+    expect(configs(root)[11]).toEqual({ type: "statistic", entity: "sensor.outside_temperature", stat_type: "mean", period: { calendar: { period: "day", offset: -1 } } });
+    expect(configs(root)[12]).toEqual({ type: "logbook", target: { entity_id: ["light.bed_light"] }, hours_to_show: 6 });
+  });
+
   it("compact: tiles without features, the ones that are on marked, plain text, the first Metric as hero", () => {
     const program = `root = Stack([a, b])
 a = Entity("light.kitchen_lights")
@@ -40,53 +40,64 @@ b = Entity("light.ceiling_lights")`;
     expect([...root.querySelectorAll("stub-card")].map((el) => el.hasAttribute("data-active"))).toEqual([true, false]);
     const more = draw(`root = Stack([m, t, n])
 m = Metric("Lights on", 2)
-t = Text("Two lights are on.")
+t = TextContent("Two lights are **on**.")
 n = Metric("Switches on", 1)`, { compact: true });
     expect([...more.root.querySelectorAll(".oui-metric")].map((el) => el.classList.contains("hero"))).toEqual([true, false]);
-    expect(configs(more.root)).toEqual([{ type: "markdown", content: "Two lights are on\\.", text_only: true }]);
+    expect(configs(more.root)).toEqual([{ type: "markdown", content: "Two lights are **on**.", text_only: true }]);
   });
 
-  it("maps Card to a heading card over its children, Text to markdown, Table to a GFM table", () => {
-    const { root } = draw(`root = Card("Living room", [intro, tbl])
-intro = Text("Lights *on*")
-tbl = Table([Col("Name", ["Ceiling", "Lamp"]), Col("Watts", [12, 8])])`);
+  it("draws text in a dashboard column as Home Assistant's markdown and heading cards, inside a Card as themed text", () => {
+    const { root } = draw(`root = Stack([head, intro, card, tbl])
+head = CardHeader("Living room")
+intro = TextContent("Lights *on*")
+card = Card([CardHeader("Inside", "a card"), TextContent("Plain **bold**", "large")])
+tbl = Table([Col("Name", ["Ceiling", "Lamp"]), Col("Watts", [12, 8], "number")])`);
     expect(configs(root)).toEqual([
       { type: "heading", heading: "Living room", heading_style: "title" },
-      { type: "markdown", content: "Lights \\*on\\*" },
+      { type: "markdown", content: "Lights *on*" },
       { type: "markdown", content: "| Name | Watts |\n| --- | ---: |\n| Ceiling | 12 |\n| Lamp | 8 |" },
     ]);
+    const card = root.querySelector("ha-card.oui-card-box")!;
+    expect(card.querySelector(".oui-card-header .title")!.textContent).toBe("Inside");
+    expect(card.querySelector(".oui-text.large strong")!.textContent).toBe("bold");
   });
 
   it("puts neighbouring controls in one ha-card and themes Metric and Tag", () => {
     const { root } = draw(`root = Stack([m, Stack([a, b, t], "row")])
 m = Metric("Power", 1234.5)
 a = Button("All off", null, "primary")
-b = Button("Cancel", null, "secondary")
-t = Tag("3 on", "green")`);
+b = Button("Cancel", null, "secondary", "destructive")
+t = Tag("3 on", null, "sm", "success")`);
     const metric = root.querySelector(".oui-metric.card")!;
     expect(metric.tagName).toBe("HA-CARD");
     expect(metric.textContent).toContain("Power");
     const group = root.querySelectorAll("ha-card.oui-group");
     expect(group).toHaveLength(1);
-    expect([...group[0].querySelectorAll("button")].map((b) => b.textContent)).toEqual(["All off", "Cancel"]);
-    expect(group[0].querySelector(".oui-tag.green")?.textContent).toBe("3 on");
+    const buttons = [...group[0].querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["All off", "Cancel"]);
+    expect(buttons[1].getAttribute("variant")).toBe("danger");
+    expect(group[0].querySelector(".oui-tag.success")?.textContent).toBe("3 on");
   });
 
-  it("draws a Form as an ha-card with labelled fields and a select", () => {
-    const { root } = draw(`root = Form("scene", [name, room, go])
-name = Input("scene_name", "Movie night")
-room = Select("room", [SelectItem("lr", "Living room"), SelectItem("k", "Kitchen")])
-go = Button("Save")`);
+  it("draws a Form with FormControls, labelled fields and its Buttons", () => {
+    const { root } = draw(`root = Stack([f])
+f = Form("scene", Buttons([Button("Save")]), [nameField, roomField])
+nameField = FormControl("Scene name", Input("scene_name", "Movie night", "text", {required: true}), "At least 3 letters")
+roomField = FormControl("Room", Select("room", [SelectItem("lr", "Living room"), SelectItem("k", "Kitchen")], "Pick a room"))`);
     const form = root.querySelector("ha-card.oui-form")!;
     expect(form.getAttribute("aria-label")).toBe("Scene");
+    expect([...form.querySelectorAll(".oui-label")].map((l) => l.textContent)).toEqual(["Scene name *", "Room"]);
     const input = form.querySelector("input")!;
-    expect(input.getAttribute("label")).toBe("Scene name");
     expect(input.getAttribute("placeholder")).toBe("Movie night");
-    expect([...form.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["", "Living room", "Kitchen"]);
+    expect(input.getAttribute("aria-label")).toBe("Scene name");
+    expect(form.querySelector(".oui-hint")!.textContent).toBe("At least 3 letters");
+    expect([...form.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Pick a room", "Living room", "Kitchen"]);
+    expect(form.querySelector(".oui-buttons button")!.textContent).toBe("Save");
   });
 
-  it("shows unknown components as a diagnostic, not a crash", () => {
-    const { renderer } = draw(`root = Stack([Text("ok")])`);
+  it("survives a component lang-core does not know (it reports it; the screen still draws)", () => {
+    const { renderer, root } = draw(`root = Stack([Sparkle("x"), TextContent("still here")])`);
     expect(renderer.unknown).toEqual([]);
+    expect(configs(root)).toEqual([{ type: "markdown", content: "still here" }]);
   });
 });

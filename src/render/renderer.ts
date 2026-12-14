@@ -1,13 +1,23 @@
 /**
- * Draws an evaluated OpenUI tree with Home Assistant's own cards and elements.
+ * Draws an evaluated OpenUI tree inside a Home Assistant dashboard.
  *
  * Every frame walks the tree and keys each node by its path. A node whose key and kind match the
  * last frame keeps its element: native cards only get `setConfig` when their config changed, and
  * `hass` on every frame. Nothing is rebuilt, so a stream of frames only appends.
+ *
+ * While a program streams, every statement that is referenced but not arrived gets a placeholder
+ * sized for what it will become, in the slot where it will land; a component that reads a Query
+ * with no data yet shows a skeleton of its own size, never a "0" from the query's defaults.
+ *
+ * What each component becomes is in ./components.ts (the 82 of OpenUI's default library and the
+ * Home Assistant cards). This file is the frame loop, the keyed diff, forms and placeholders.
  */
 import { isElementNode, parseStructuredRules, resolveStateField, validate, type ElementNode } from "@openuidev/lang-core";
 import type { RendererView } from "@openuidev/lang-core/runtime";
-import { cellText, escapeMarkdown, gfmTable, type Column } from "./markdown";
+import { NOTHING_PENDING, type Pending } from "../runtime/session";
+import { DRAW, CONTROLS, placeholderHeight } from "./components";
+import { div, str, sync } from "./dom";
+import { escapeMarkdown } from "./markdown";
 
 export interface CardElement extends HTMLElement {
   setConfig?(config: Record<string, unknown>): void;
@@ -23,8 +33,10 @@ export interface RenderEnv {
   helpers: CardHelpers;
   hass: unknown;
   view: RendererView | null;
-  /** Statements referenced but not arrived yet: one skeleton shows below the tree. */
-  pending?: number;
+  /** What is still to come (from Session.frame). Placeholders and query skeletons come from it. */
+  pending?: Pending;
+  /** Draw placeholders and query skeletons (on unless a host turns them off). */
+  placeholders?: boolean;
   /** Compact look, like a phone's home app: tiles without their control strip, text without a
    *  card around it, and the first Metric drawn large as the screen's answer. */
   compact?: boolean;
@@ -37,11 +49,14 @@ export interface FrameStats {
   reused: number;
   /** Native cards whose config changed this frame. */
   configured: number;
+  /** Placeholders and query skeletons on screen. */
+  placeholders: number;
 }
 
-type Mode = "card" | "inline";
+/** "card": a dashboard section, where each leaf is its own card. "inline": inside a card. */
+export type Mode = "card" | "inline";
 
-interface Slot {
+export interface Slot {
   kind: string;
   el: HTMLElement;
   /** Where children go, for containers. */
@@ -51,6 +66,8 @@ interface Slot {
   /** Latest node and form, read by event handlers attached once at creation. */
   node?: ElementNode;
   formName?: string;
+  /** Local UI state that survives frames: the open tab, a carousel position. */
+  ui?: Record<string, unknown>;
 }
 
 interface Field {
@@ -59,28 +76,14 @@ interface Field {
   value: () => unknown;
 }
 
-/** Leaves that are controls, not cards. In a card layout, neighbours share one ha-card. */
-const CONTROLS = new Set(["Button", "Tag", "Input", "Select", "SelectItem"]);
-
-/** Components the renderer draws. Anything else is a diagnostic card. */
-export const KNOWN = new Set([
-  "Stack", "Card", "Text", "Tag", "Metric", "Button", "Form", "Input", "Select", "SelectItem", "Table", "Col",
-  "Entity", "History", "Gauge",
-]);
-
-const humanize = (name: string) => {
-  const text = name.replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
-
-const str = (value: unknown) => (value == null ? "" : String(value));
-const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : fallback);
+/** A placeholder for a statement still to come, standing in the tree where it will land. */
+const PENDING = "__pending";
 
 export class TreeRenderer {
   private slots = new Map<string, Slot>();
   private next = new Map<string, Slot>();
-  private stats: FrameStats = { elements: 0, created: 0, reused: 0, configured: 0 };
-  private env!: RenderEnv;
+  private stats: FrameStats = { elements: 0, created: 0, reused: 0, configured: 0, placeholders: 0 };
+  env!: RenderEnv;
   private heroDrawn = false;
   private fields = new Map<string, Field[]>();
   /** Validation messages by form ("" for page level), then field name. */
@@ -90,9 +93,17 @@ export class TreeRenderer {
 
   constructor(
     readonly root: HTMLElement,
-    /** Called when a control needs a new frame (a validation message appeared). */
-    private readonly invalidate: () => void = () => {},
+    /** Called when a control needs a new frame (a validation message appeared, a tab was picked). */
+    readonly invalidate: () => void = () => {},
   ) {}
+
+  get pending(): Pending {
+    return this.env.placeholders === false ? NOTHING_PENDING : (this.env.pending ?? NOTHING_PENDING);
+  }
+
+  get streaming(): boolean {
+    return Boolean(this.env.view?.isStreaming);
+  }
 
   render(tree: ElementNode | null, env: RenderEnv): FrameStats {
     this.env = env;
@@ -100,9 +111,8 @@ export class TreeRenderer {
     this.fields = new Map();
     this.unknown = [];
     this.heroDrawn = false;
-    this.stats = { elements: 0, created: 0, reused: 0, configured: 0 };
+    this.stats = { elements: 0, created: 0, reused: 0, configured: 0, placeholders: 0 };
     const els = tree ? this.children([tree], "", "card", undefined) : [];
-    if (env.pending && env.view?.isStreaming) els.push(this.skeleton());
     sync(this.root, els);
     this.slots = this.next;
     return { ...this.stats, elements: this.next.size };
@@ -110,13 +120,13 @@ export class TreeRenderer {
 
   /** The element drawn for a statement, for tests and the interaction runner. */
   find(statementId: string): HTMLElement | null {
-    for (const slot of this.slots.values()) if (slot.node?.statementId === statementId) return slot.el;
+    for (const slot of this.slots.values()) if (slot.node?.statementId === statementId && slot.kind !== "group") return slot.el;
     return null;
   }
 
   // ── Slots ──
 
-  private slot(key: string, kind: string, create: () => Omit<Slot, "kind">): Slot {
+  slot(key: string, kind: string, create: () => Omit<Slot, "kind">): Slot {
     const old = this.slots.get(key);
     let slot: Slot;
     if (old && old.kind === kind) {
@@ -132,7 +142,7 @@ export class TreeRenderer {
 
   /** A child key that stays the same across frames, unique within this frame. */
   private key(parent: string, child: unknown, index: number): string {
-    const id = isElementNode(child) ? (child.componentId ?? `${child.typeName}${index}`) : `#${index}`;
+    const id = isElementNode(child) ? (child.typeName === PENDING ? `~${index}` : (child.componentId ?? `${child.typeName}${index}`)) : `#${index}`;
     let key = `${parent}/${id}`;
     for (let n = 2; this.next.has(key); n++) key = `${parent}/${id}~${n}`;
     return key;
@@ -140,8 +150,33 @@ export class TreeRenderer {
 
   // ── Layout ──
 
+  /**
+   * A list prop's items, with a placeholder in the slot of each statement still to come. `owner`
+   * and `prop` find the names written in the list (`Stack([a, b, c])`) so the evaluated items can
+   * be lined up with them: lang-core leaves an unresolved reference out of the list (spec 4.5).
+   */
+  withPending(items: unknown[], owner: ElementNode | null, prop: string): unknown[] {
+    const pending = this.pending;
+    const names = owner?.componentId ? pending.slots.get(owner.componentId)?.[prop] : undefined;
+    if (!names || (!pending.unresolved.size && !pending.waitingNames.size)) return items;
+    const arrived = names.filter((name) => !(name && pending.unresolved.has(name))).length;
+    if (arrived !== items.length) return items;
+    const out: unknown[] = [];
+    let k = 0;
+    for (const name of names) {
+      if (name && pending.unresolved.has(name)) {
+        out.push(pendingNode(name, "pending"));
+        continue;
+      }
+      const item = items[k++];
+      const empty = item == null || (Array.isArray(item) && item.length === 0);
+      out.push(name && empty && pending.waitingNames.has(name) ? pendingNode(name, "query") : item);
+    }
+    return out;
+  }
+
   /** Children of a container. In card mode, neighbouring controls share one ha-card. */
-  private children(items: unknown[], parent: string, mode: Mode, formName: string | undefined): HTMLElement[] {
+  children(items: unknown[], parent: string, mode: Mode, formName: string | undefined): HTMLElement[] {
     const flat = items.flat(Infinity).filter((item) => item != null && item !== false && item !== "");
     const out: HTMLElement[] = [];
     let group: Slot | null = null;
@@ -153,7 +188,7 @@ export class TreeRenderer {
     };
     flat.forEach((item, index) => {
       const key = this.key(parent, item, index);
-      if (mode === "card" && isElementNode(item) && CONTROLS.has(item.typeName)) {
+      if (mode === "card" && isElementNode(item) && CONTROLS.has(item.typeName) && !this.isWaiting(item)) {
         if (!group) {
           group = this.slot(`${key}:group`, "group", () => {
             const el = document.createElement("ha-card");
@@ -174,98 +209,61 @@ export class TreeRenderer {
     return out;
   }
 
-  private node(item: unknown, key: string, mode: Mode, formName: string | undefined): HTMLElement {
-    if (!isElementNode(item)) return this.text(key, cellText(item), "body", mode);
-    const p = item.props;
-    switch (item.typeName) {
-      case "Stack":
-        return this.container(key, item, p.direction === "row" ? "row" : "column", mode, formName, p.children);
-      case "Card":
-        return this.titled(key, item, mode, formName);
-      case "Form":
-        return this.form(key, item, mode);
-      case "Text":
-        return this.text(key, str(p.text), p.variant === "heading" ? "heading" : "body", mode, item);
-      case "Table":
-        return this.table(key, item, columnsOf(p.columns), mode);
-      case "Col":
-        return this.table(key, item, columnsOf([item]), mode);
-      case "Metric":
-        return this.metric(key, item, mode);
-      case "Button":
-        return this.button(key, item, formName);
-      case "Tag":
-      case "SelectItem":
-        return this.tag(key, item);
-      case "Input":
-        return this.input(key, item, formName);
-      case "Select":
-        return this.select(key, item, formName);
-      case "Entity":
-        if (!this.ready(str(p.entity_id), item)) return this.placeholder(key);
-        return this.tile(key, item, str(p.entity_id));
-      case "History": {
-        const ids = (Array.isArray(p.entity_ids) ? p.entity_ids : []).map(str).filter((id) => this.ready(id, item));
-        if (!ids.length) return this.placeholder(key);
-        return this.card(key, item, { type: "history-graph", entities: ids, hours_to_show: num(p.hours, 24) });
-      }
-      case "Gauge":
-        if (!this.ready(str(p.entity_id), item)) return this.placeholder(key);
-        return this.card(key, item, { type: "gauge", entity: str(p.entity_id), min: num(p.min, 0), max: num(p.max, 100), needle: true });
-      default:
-        this.unknown.push(item.typeName);
-        return this.card(key, item, { type: "markdown", content: `Unknown component **${escapeMarkdown(item.typeName)}**` });
+  /** The children in one of a node's list props, with placeholders. */
+  kids(node: ElementNode, prop: string, key: string, mode: Mode, formName: string | undefined): HTMLElement[] {
+    const value = node.props[prop];
+    const items = Array.isArray(value) ? value : value == null ? [] : [value];
+    return this.children(this.withPending(items, node, prop), key, mode, formName);
+  }
+
+  private isWaiting(node: ElementNode): boolean {
+    return Boolean(node.componentId && this.pending.waiting.has(node.componentId));
+  }
+
+  node(item: unknown, key: string, mode: Mode, formName: string | undefined): HTMLElement {
+    if (!isElementNode(item)) return this.plainText(key, item, mode);
+    if (item.typeName === PENDING) return this.placeholder(key, str(item.props.name), str(item.props.reason), mode);
+    if (this.isWaiting(item)) return this.placeholder(key, item.componentId ?? "", "query", mode, item.typeName);
+    const draw = DRAW[item.typeName];
+    if (!draw) {
+      this.unknown.push(item.typeName);
+      return this.card(key, item, { type: "markdown", content: `Unknown component **${escapeMarkdown(item.typeName)}**` });
     }
+    return draw(this, key, item, mode, formName);
   }
 
-  private container(key: string, node: ElementNode, direction: string, mode: Mode, formName: string | undefined, children: unknown): HTMLElement {
-    // The direction is a class, not part of the kind: a stack whose "row" arrives late is kept.
-    const slot = this.slot(key, `stack:${mode}`, () => {
-      const el = div("");
-      return { el, body: el };
-    });
-    slot.node = node;
-    const className = `oui-stack-${direction} ${mode}`;
-    if (slot.el.className !== className) slot.el.className = className;
-    sync(slot.body!, this.children(Array.isArray(children) ? children : [], key, mode, formName));
+  /** A bare string or number in a children list. */
+  private plainText(key: string, value: unknown, mode: Mode): HTMLElement {
+    const text = Array.isArray(value) ? value.map(str).join(", ") : typeof value === "object" ? JSON.stringify(value) : str(value);
+    if (mode === "card") return text.trim() ? this.card(key, null, { type: "markdown", content: escapeMarkdown(text) }) : this.placeholder(key, "", "pending", mode);
+    const slot = this.slot(key, "plain", () => ({ el: div("oui-text") }));
+    if (slot.el.textContent !== text) slot.el.textContent = text;
     return slot.el;
   }
 
-  /** Card(title, children): a native heading card over its children, like a dashboard section. */
-  private titled(key: string, node: ElementNode, mode: Mode, formName: string | undefined): HTMLElement {
-    const slot = this.slot(key, `titled:${mode}`, () => {
-      const el = div(`oui-titled ${mode}`);
-      const body = div(`oui-stack-column ${mode}`);
-      el.append(body);
-      return { el, body };
+  /**
+   * Where a statement will land, sized for what it will become (from its type once known, else
+   * from its name), so the cards around it do not move when it arrives.
+   */
+  placeholder(key: string, name: string, reason: string, mode: Mode, typeName?: string): HTMLElement {
+    this.stats.placeholders++;
+    const slot = this.slot(key, "placeholder", () => {
+      const el = div("oui-skeleton");
+      el.setAttribute("aria-hidden", "true");
+      return { el };
     });
-    slot.node = node;
-    const heading = this.card(`${key}:heading`, null, { type: "heading", heading: str(node.props.title), heading_style: "title" });
-    const kids = this.children(Array.isArray(node.props.children) ? node.props.children : [], key, mode, formName);
-    sync(slot.body!, [heading, ...kids]);
-    return slot.el;
-  }
-
-  /** Form: an ha-card holding its fields. Fields inside write to this form's state. */
-  private form(key: string, node: ElementNode, mode: Mode): HTMLElement {
-    const slot = this.slot(key, `form:${mode}`, () => {
-      const el = mode === "card" ? document.createElement("ha-card") : div("");
-      el.className = `oui-form ${mode}`;
-      el.setAttribute("role", "form");
-      const body = div("oui-stack-column inline");
-      el.append(body);
-      return { el, body };
-    });
-    slot.node = node;
-    const name = str(node.props.name);
-    slot.el.setAttribute("aria-label", humanize(name));
-    sync(slot.body!, this.children(Array.isArray(node.props.children) ? node.props.children : [], key, "inline", name));
+    const height = placeholderHeight(typeName, name, mode, Boolean(this.env.compact));
+    const style = `${height}px`;
+    if (slot.el.style.height !== style) slot.el.style.height = style;
+    slot.el.dataset.reason = reason;
+    slot.el.dataset.name = name;
+    slot.el.classList.toggle("inline", mode === "inline");
     return slot.el;
   }
 
   // ── Native cards ──
 
-  private card(key: string, node: ElementNode | null, config: Record<string, unknown>): HTMLElement {
+  card(key: string, node: ElementNode | null, config: Record<string, unknown>): HTMLElement {
     const sig = JSON.stringify(config);
     const kind = `card:${String(config.type)}`;
     const slot = this.slot(key, kind, () => ({ el: this.createCard(config), sig }));
@@ -291,14 +289,6 @@ export class TreeRenderer {
     return slot.el;
   }
 
-  /** A tile marked data-active while its entity is on, so a theme can light up active tiles. */
-  private tile(key: string, node: ElementNode, entity: string): HTMLElement {
-    const el = this.card(key, node, tileConfig(entity, !this.env.compact));
-    const state = (this.env.hass as { states?: Record<string, { state?: string }> } | undefined)?.states?.[entity]?.state;
-    el.toggleAttribute("data-active", isActive(state));
-    return el;
-  }
-
   private createCard(config: Record<string, unknown>): HTMLElement {
     const el = this.env.helpers.createCardElement(config);
     el.classList.add("oui-card");
@@ -320,138 +310,46 @@ export class TreeRenderer {
    * An entity id is drawn once it is complete: a well-formed id that exists, or any id once its
    * statement has finished (then the native card shows its own "entity not found" warning).
    */
-  private ready(id: string, node: ElementNode): boolean {
+  ready(id: string, node: ElementNode): boolean {
     if (!/^[a-z_]+\.[a-z0-9_]+$/.test(id)) return false;
-    const states = (this.env.hass as { states?: Record<string, unknown> } | undefined)?.states;
-    return Boolean(states?.[id]) || !node.partial;
+    return Boolean(this.states()?.[id]) || !node.partial;
   }
 
-  /** Where a card will land once its entity id has streamed in. */
-  private placeholder(key: string): HTMLElement {
-    return this.slot(key, "placeholder", () => ({ el: div("oui-skeleton small") })).el;
+  states(): Record<string, { state?: string; attributes?: Record<string, unknown> }> | undefined {
+    return (this.env.hass as { states?: Record<string, { state?: string; attributes?: Record<string, unknown> }> } | undefined)?.states;
   }
 
-  private text(key: string, text: string, variant: "body" | "heading", mode: Mode, node?: ElementNode): HTMLElement {
-    if (mode === "card") {
-      // The markdown and heading cards reject empty text: the first frames of `Text("` wait.
-      if (!text.trim()) return this.placeholder(key);
-      return variant === "heading"
-        ? this.card(key, node ?? null, { type: "heading", heading: text, heading_style: "subtitle" })
-        : this.card(key, node ?? null, { type: "markdown", content: escapeMarkdown(text), ...(this.env.compact ? { text_only: true } : {}) });
-    }
-    const slot = this.slot(key, `text:${variant}`, () => ({ el: div(`oui-text ${variant}`) }));
-    if (node) slot.node = node;
-    if (slot.el.textContent !== text) slot.el.textContent = text;
-    return slot.el;
-  }
-
-  private table(key: string, node: ElementNode, columns: Column[], mode: Mode): HTMLElement {
-    if (mode === "card") return this.card(key, node, { type: "markdown", content: gfmTable(columns) || " " });
-    const slot = this.slot(key, "table", () => ({ el: document.createElement("table") }));
-    slot.node = node;
-    const sig = JSON.stringify(columns);
-    if (slot.sig !== sig) {
-      slot.sig = sig;
-      slot.el.className = "oui-table";
-      const rows = Math.max(0, ...columns.map((c) => c.data.length));
-      const head = `<tr>${columns.map((c) => `<th>${escapeHtml(c.label)}</th>`).join("")}</tr>`;
-      const body = Array.from({ length: rows }, (_, r) => `<tr>${columns.map((c) => `<td>${escapeHtml(cellText(c.data[r]))}</td>`).join("")}</tr>`).join("");
-      slot.el.innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
-    }
-    return slot.el;
-  }
-
-  /** Metric: a themed element styled like HA's entity card (big value, secondary label). */
-  private metric(key: string, node: ElementNode, mode: Mode): HTMLElement {
-    const slot = this.slot(key, `metric:${mode}`, () => {
-      const el = mode === "card" ? document.createElement("ha-card") : div("");
-      el.className = `oui-metric ${mode}`;
-      el.append(div("label"), div("value"));
-      return { el };
-    });
-    slot.node = node;
-    // Compact: the first Metric of the screen is its answer, drawn large.
-    slot.el.classList.toggle("hero", Boolean(this.env.compact) && !this.heroDrawn);
+  /** Compact: the first Metric of the screen is its answer, drawn large. */
+  takeHero(): boolean {
+    const hero = Boolean(this.env.compact) && !this.heroDrawn;
     this.heroDrawn = true;
-    const [label, value] = Array.from(slot.el.children) as HTMLElement[];
-    const text = formatNumber(node.props.value);
-    if (label.textContent !== str(node.props.label)) label.textContent = str(node.props.label);
-    if (value.textContent !== text) value.textContent = text;
-    return slot.el;
+    return hero;
   }
 
-  // ── Controls (HA elements when the frontend has them, themed fallbacks otherwise) ──
+  // ── Actions ──
 
-  private button(key: string, node: ElementNode, formName: string | undefined): HTMLElement {
-    const slot = this.slot(key, "button", () => {
-      const wrap = div("oui-button");
-      const main = haElement("ha-button", "button");
-      main.addEventListener("click", () => void this.press(slot, "action"));
-      wrap.append(main);
-      return { el: wrap };
-    });
-    slot.node = node;
-    slot.formName = formName;
-    const p = node.props;
-    const main = slot.el.firstElementChild as HTMLElement & { disabled?: boolean };
-    if (main.textContent !== str(p.label)) main.textContent = str(p.label);
-    const secondary = p.variant === "secondary";
-    // Compact: an outlined button vanishes on a wallpaper, a neutral filled one doesn't.
-    main.setAttribute("appearance", secondary ? (this.env.compact ? "filled" : "outlined") : "accent");
-    if (secondary && this.env.compact) main.setAttribute("variant", "neutral");
-    else main.removeAttribute("variant");
-    main.toggleAttribute("data-secondary", secondary);
-    main.dataset.statement = node.statementId ?? "";
-    main.disabled = Boolean(this.env.view?.isStreaming);
-    // share: a second, quiet button that runs the share action.
-    let share = slot.el.children[1] as (HTMLElement & { disabled?: boolean }) | undefined;
-    if (p.share && !share) {
-      share = haElement("ha-button", "button");
-      share.setAttribute("appearance", "plain");
-      share.addEventListener("click", () => void this.press(slot, "share"));
-      slot.el.append(share);
-    } else if (!p.share && share) {
-      share.remove();
-      share = undefined;
-    }
-    if (share) {
-      share.textContent = shareLabel(p.share);
-      share.disabled = main.disabled;
-    }
-    return slot.el;
-  }
-
-  private async press(slot: Slot, prop: "action" | "share"): Promise<void> {
+  /** A button was pressed: validate its form first, then run the action through lang-core. */
+  async press(slot: Slot, action: unknown, label: string, control?: HTMLElement & { loading?: boolean }): Promise<void> {
     const view = this.env.view;
-    const node = slot.node;
-    if (!view || !node || view.isStreaming) return;
+    if (!view || !slot.node || view.isStreaming) return;
     const form = slot.formName;
-    if (prop === "action" && form !== undefined && !this.validateForm(form)) return;
-    const el = slot.el.firstElementChild as HTMLElement & { loading?: boolean };
-    el.loading = true;
+    if (form !== undefined && !this.validateForm(form)) return;
+    if (control) control.loading = true;
     try {
-      await view.triggerAction(str(node.props.label), form, node.props[prop] as never);
+      await view.triggerAction(label, form, (action ?? undefined) as never);
     } finally {
-      el.loading = false;
+      if (control) control.loading = false;
     }
   }
 
-  private tag(key: string, node: ElementNode): HTMLElement {
-    const slot = this.slot(key, "tag", () => ({ el: document.createElement("span") }));
-    slot.node = node;
-    const p = node.props;
-    const text = node.typeName === "SelectItem" ? str(p.label) : str(p.text);
-    slot.el.className = `oui-tag ${node.typeName === "Tag" ? str(p.color) || "gray" : "gray"}`;
-    if (slot.el.textContent !== text) slot.el.textContent = text;
-    return slot.el;
-  }
+  // ── Fields and validation (spec section 5.4): a form submits only when every field passes ──
 
-  private field(node: ElementNode, formName: string | undefined) {
+  field(node: ElementNode, formName: string | undefined, prop = "value") {
     const view = this.env.view!;
     const p = node.props;
     return resolveStateField(
       str(p.name),
-      p.value,
+      p[prop],
       view.store,
       view.evaluationContext,
       (name) => view.getFieldValue(formName, name),
@@ -459,8 +357,15 @@ export class TreeRenderer {
     );
   }
 
+  /** The field's current value: its binding or form state, else the given default. */
+  value(node: ElementNode, formName: string | undefined, fallback?: unknown): unknown {
+    if (!this.env.view) return node.props.value ?? fallback;
+    const value = this.field(node, formName).value;
+    return value === undefined || value === null ? fallback : value;
+  }
+
   /** A person typed or picked: bound `$variables` take the plain value, form fields record their type. */
-  private write(slot: Slot, componentType: string, value: string): void {
+  write(slot: Slot, componentType: string, value: unknown): void {
     const view = this.env.view;
     if (!view || !slot.node) return;
     const field = this.field(slot.node, slot.formName);
@@ -470,68 +375,15 @@ export class TreeRenderer {
     if (errors?.delete(str(slot.node.props.name))) this.invalidate();
   }
 
-  private input(key: string, node: ElementNode, formName: string | undefined): HTMLElement {
-    const slot = this.slot(key, "input", () => {
-      const wrap = div("oui-field");
-      const el = haElement("ha-input", "input") as HTMLInputElement;
-      el.addEventListener("input", () => this.write(slot, "input", el.value ?? ""));
-      wrap.append(el, div("oui-error"));
-      return { el: wrap };
-    });
-    slot.node = node;
-    slot.formName = formName;
-    const p = node.props;
-    const el = slot.el.firstElementChild as HTMLInputElement;
-    el.dataset.statement = node.statementId ?? "";
-    const value = this.env.view ? str(this.field(node, formName).value) : str(p.value);
-    if (el.value !== value) el.value = value;
-    setAttr(el, "label", humanize(str(p.name)));
-    setAttr(el, "placeholder", str(p.placeholder) || null);
-    el.disabled = Boolean(this.env.view?.isStreaming);
-    this.register(formName, node, () => (this.env.view ? this.field(node, formName).value : p.value));
-    this.showError(slot, formName, str(p.name));
-    return slot.el;
+  /** Persist a default (defaultValue, defaultChecked) once the stream is done, unless the person set one. */
+  applyDefault(node: ElementNode, formName: string | undefined, componentType: string, defaultValue: unknown): void {
+    const view = this.env.view;
+    if (!view || defaultValue === undefined || defaultValue === null) return;
+    const name = str(node.props.name);
+    view.applyDefault({ formName, componentType, name, existingValue: view.getFieldValue(formName, name), defaultValue });
   }
 
-  private select(key: string, node: ElementNode, formName: string | undefined): HTMLElement {
-    const slot = this.slot(key, "select", () => {
-      const wrap = div("oui-field");
-      const el = haElement("ha-select", "select") as HTMLSelectElement;
-      const pick = (value: string) => this.write(slot, "select", value);
-      el.addEventListener("selected", (event) => pick(str((event as CustomEvent).detail?.value)));
-      el.addEventListener("change", () => el.tagName === "SELECT" && pick(el.value));
-      wrap.append(el, div("oui-error"));
-      return { el: wrap };
-    });
-    slot.node = node;
-    slot.formName = formName;
-    const p = node.props;
-    const el = slot.el.firstElementChild as HTMLSelectElement & { options: unknown };
-    el.dataset.statement = node.statementId ?? "";
-    const options = (Array.isArray(p.items) ? p.items : [])
-      .filter(isElementNode)
-      .map((item) => ({ value: str(item.props.value), label: str(item.props.label) || str(item.props.value) }));
-    const sig = JSON.stringify(options);
-    if (slot.sig !== sig) {
-      slot.sig = sig;
-      if (el.tagName === "SELECT") {
-        el.replaceChildren(option("", ""), ...options.map((o) => option(o.label, o.value)));
-      } else {
-        (el as { options: unknown }).options = options;
-      }
-    }
-    const value = this.env.view ? str(this.field(node, formName).value) : str(p.value);
-    if (el.value !== value) el.value = value;
-    setAttr(el, "label", humanize(str(p.name)));
-    el.disabled = Boolean(this.env.view?.isStreaming);
-    this.register(formName, node, () => (this.env.view ? this.field(node, formName).value : p.value));
-    this.showError(slot, formName, str(p.name));
-    return slot.el;
-  }
-
-  // ── Validation (spec section 5.4): a form submits only when every field passes ──
-
-  private register(formName: string | undefined, node: ElementNode, value: () => unknown): void {
+  register(formName: string | undefined, node: ElementNode, value: () => unknown): void {
     if (formName === undefined) return;
     const list = this.fields.get(formName) ?? [];
     list.push({ name: str(node.props.name), rules: node.props.rules, value });
@@ -550,105 +402,16 @@ export class TreeRenderer {
     return errors.size === 0;
   }
 
-  private showError(slot: Slot, formName: string | undefined, name: string): void {
-    const message = this.errors.get(formName ?? "")?.get(name) ?? "";
-    const el = slot.el.firstElementChild as HTMLElement;
-    const box = slot.el.lastElementChild as HTMLElement;
-    el.toggleAttribute("invalid", Boolean(message));
-    setAttr(el, "hint", message || null);
-    if (box.textContent !== message) box.textContent = message;
-  }
-
-  private skeleton(): HTMLElement {
-    const slot = this.slot("__skeleton", "skeleton", () => {
-      const el = div("oui-skeleton");
-      el.setAttribute("aria-hidden", "true");
-      return { el };
-    });
-    return slot.el;
+  /** The validation message for a field, or "". */
+  errorFor(formName: string | undefined, name: string): string {
+    return this.errors.get(formName ?? "")?.get(name) ?? "";
   }
 }
 
-// ── Mapping helpers ──
-
-const INACTIVE = ["off", "closed", "locked", "idle", "standby", "paused", "unavailable", "unknown", "not_home"];
-
-/** Whether an entity's state counts as on (lights on, covers open, climate running, media playing). */
-export function isActive(state: string | undefined): boolean {
-  return state !== undefined && !INACTIVE.includes(state);
+/** A stand-in node for something still to come. */
+function pendingNode(name: string, reason: "pending" | "query"): ElementNode {
+  return { type: "element", typeName: PENDING, props: { name, reason }, partial: true, hasDynamicProps: false } as unknown as ElementNode;
 }
 
-/** Tile card for one entity, with the feature HA shows for its domain unless features are off. */
-export function tileConfig(entity: string, features = true): Record<string, unknown> {
-  const domain = entity.split(".")[0];
-  const feature: Record<string, string> = {
-    light: "light-brightness",
-    climate: "target-temperature",
-    cover: "cover-open-close",
-    fan: "fan-speed",
-  };
-  const config: Record<string, unknown> = { type: "tile", entity };
-  if (features && feature[domain]) {
-    config.features = [{ type: feature[domain] }];
-    config.features_position = "bottom";
-  }
-  return config;
-}
-
-function columnsOf(value: unknown): Column[] {
-  return (Array.isArray(value) ? value : []).filter(isElementNode).map((col) => ({
-    label: str(col.props.label),
-    data: Array.isArray(col.props.data) ? col.props.data : [],
-  }));
-}
-
-function shareLabel(share: unknown): string {
-  const step = (share as { steps?: { type?: string; name?: string }[] } | null)?.steps?.[0];
-  if (step?.type === "open_url") return "Open";
-  if (step?.name === "CopyToClipboard") return "Copy";
-  return "Share";
-}
-
-export function formatNumber(value: unknown): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) return str(value);
-  return value.toLocaleString(undefined, { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 });
-}
-
-function div(className: string): HTMLDivElement {
-  const el = document.createElement("div");
-  if (className) el.className = className;
-  return el;
-}
-
-/** The HA element when the frontend has defined it, else the plain element our CSS themes. */
-function haElement(tag: string, fallback: string): HTMLElement {
-  const el = document.createElement(customElements.get(tag) ? tag : fallback);
-  el.classList.add(`oui-${fallback}`);
-  if (fallback === "button") el.setAttribute("type", "button");
-  return el;
-}
-
-function option(label: string, value: string): HTMLOptionElement {
-  const el = document.createElement("option");
-  el.value = value;
-  el.textContent = label;
-  return el;
-}
-
-function setAttr(el: Element, name: string, value: string | null): void {
-  if (value === null) el.removeAttribute(name);
-  else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-}
-
-/** Make `parent`'s children exactly `els`, moving only what is out of place. */
-export function sync(parent: HTMLElement, els: HTMLElement[]): void {
-  els.forEach((el, index) => {
-    const at = parent.children[index];
-    if (at !== el) parent.insertBefore(el, at ?? null);
-  });
-  while (parent.children.length > els.length) parent.lastElementChild!.remove();
-}
+export { isActive, tileConfig } from "./ha-cards";
+export { formatNumber, sync } from "./dom";

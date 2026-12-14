@@ -30,7 +30,7 @@ allOff = Mutation("call_service", { domain: "light", service: "turn_off", data: 
 describe("the card", () => {
   it("renders a kept program from its config with no model call", async () => {
     const hass = fakeHass();
-    const card = await mount({ program: `root = Stack([Entity("light.bed_light"), Text("Saved")])\n` }, hass);
+    const card = await mount({ program: `root = Stack([Entity("light.bed_light"), TextContent("Saved")])\n` }, hass);
     const types = [...screen(card).querySelectorAll("stub-card")].map((el) => (el as HTMLElement).dataset.type);
     expect(types).toEqual(["tile", "markdown"]);
     expect(hass.subscriptions).toEqual([]);
@@ -80,7 +80,7 @@ describe("the card", () => {
   });
 
   it("streams a live answer, then Keep saves it and a reload renders it with no model call", async () => {
-    const reply = [`root = Stack([t, `, `e])\nt = Text("Evening")\n`, `e = Entity("light.ceiling_lights")\n`];
+    const reply = [`root = Stack([t, `, `e])\nt = TextContent("Evening")\n`, `e = Entity("light.ceiling_lights")\n`];
     const dashboard = { views: [{ title: "Home", sections: [{ cards: [{ type: "custom:openui-card" }] }] }] };
     let saved: Record<string, unknown> | null = null;
     const hass = fakeHass({
@@ -154,7 +154,10 @@ describe("the card", () => {
   });
 
   it("repairs an unknown component inside a form too", async () => {
-    const replies = [`root = Stack([f])\nf = Form("x", [FormControl("Name", Input("name"))])\n`, `f = Form("x", [Input("name", "Name")])\n`];
+    const replies = [
+      `root = Stack([f])\nf = Form("x", Buttons([Button("Save")]), [FormControl("Name", TextInput("name"))])\n`,
+      `f = Form("x", Buttons([Button("Save")]), [FormControl("Name", Input("name"))])\n`,
+    ];
     const hass = fakeHass({
       stream: (_message, emit) => {
         emit({ type: "chunk", text: replies.shift() ?? "" });
