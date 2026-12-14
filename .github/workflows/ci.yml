@@ -1,0 +1,41 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  card:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Unit tests (renderer, card, 82-component library vs upstream, prompt)
+        run: npm test
+      - name: OpenUI 1.0 conformance (level 1 through lang-core, renderer check and level 2 in happy-dom)
+        run: npm run conformance
+      - name: The committed card bundle is the one the sources build
+        run: |
+          npm run build
+          git diff --exit-code -- custom_components/openui/www/openui-card.js
+      - name: Conformance through the card element in Chromium
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium
+          npm run conformance:browser
+      - name: Streamed equals fresh at every prefix
+        run: npm run prefix
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pytest inside the Home Assistant image the demo runs
+        run: >
+          docker run --rm -v "$PWD":/repo -w /repo --entrypoint sh
+          ghcr.io/home-assistant/home-assistant:2026.12.2
+          -c "pip install -q pytest pytest-asyncio && python -m pytest tests -q -p no:cacheprovider"

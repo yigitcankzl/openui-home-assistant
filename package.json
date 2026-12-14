@@ -1,7 +1,7 @@
 {
   "name": "openui-home-assistant",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "OpenUI Lang renderer that streams into native Home Assistant dashboard cards.",
   "license": "MIT",

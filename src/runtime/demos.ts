@@ -12,6 +12,10 @@ export interface Recording {
   source: string;
   /** [milliseconds since the previous chunk, text]. */
   chunks: [number, string][];
+  /** An edit: the program on screen when the edit was asked (the chunks are the model's patch). */
+  base?: string;
+  /** The request that produced `base`. */
+  basePrompt?: string;
 }
 
 export const DEMOS = [evening, whatsOn, energy, tour] as Recording[];

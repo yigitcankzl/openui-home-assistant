@@ -90,3 +90,43 @@ internet: either a read-only non-admin demo user whose password is in the submis
 clipboard" fallback, because saving a dashboard needs admin), or replay-only with no model settings so nobody spends
 the key. Bind the container port to `127.0.0.1:8123:8123` so only Caddy reaches it. DNS: an A record in Cloudflare,
 grey cloud.
+
+## Round 2 (14 Dec 2026): decisions
+
+- **The default library is upstream's, not ours.** `spec/react-ui-0.20.3/` vendors the 82 component schemas, the
+  prompt options and the generated system prompt of `@openuidev/react-ui` 0.20.3 (`scripts/gen-default-spec.mjs`), and
+  `scripts/gen-default-library.mjs` turns the schemas into `defineComponent` calls. `test/default-library.test.ts`
+  asserts names, signatures, descriptions and JSON schemas equal upstream, and that our library's own prompt is
+  byte-for-byte upstream's. The only schema difference is zod 4.4 vs 4.6 spelling (`id` keys, `anyOf` of plain types vs a
+  type array); the test normalizes exactly those two.
+- **Home Assistant components stay on top**, in their own prompt group: 21 components backed by built-in cards
+  (tile, history-graph, gauge, thermostat, light, humidifier, media-control, weather-forecast, alarm-panel, button,
+  glance, entities, sensor, statistics-graph, statistic, logbook, area, todo-list, calendar, map) plus `Metric`.
+- **Where a default component goes native.** Text in a dashboard column (TextContent, MarkDownRenderer, plain Table,
+  CardHeader without subtitle) is Home Assistant's markdown and heading cards; Callout is `ha-alert`; Button,
+  Input, Select, switches, checkboxes and radios are `ha-*` elements when the frontend has them. Everything else
+  (charts, card blocks, tabs, steps, carousel, chips, option cards, tables with components in cells) is themed HTML
+  or SVG with Home Assistant's variables only (`--ha-card-*`, `--primary-color`, `--graph-color-N`, …), so a theme
+  change (light, dark, the demo's glass theme) restyles it.
+- **Placeholders hold slots.** `Session` reads lang-core's `dataSources()` per component: an array literal
+  (`Stack([a, b, Text("x")])`) names the statement at each position, so a statement not arrived yet gets a
+  placeholder exactly where it will land, sized by its component type (or a guess from its name). A component whose
+  props read a Query with no data yet, or a formula that does (`@Each(q.rows, …)`), gets a skeleton instead of the
+  query's defaults, so a count never shows "0" before the data is in. The tree itself still follows spec 4.5
+  (unresolved array items are left out); placeholders are the renderer's business. `placeholders: false` turns them off.
+- **Streamed equals fresh.** `npm run prefix` streams every program 40 ways (chunks of 1 to 40 characters) and after
+  every chunk compares the evaluated tree and the drawn DOM with a fresh render of the same text. It found two real
+  bugs (a control's label depended on whether it was attached yet; a choice group kept its first variant class).
+  Pending timers of the fresh renders have to run between prefixes, or happy-dom keeps every render alive.
+- **Conformance through the card.** `scripts/browser-conformance.cjs` runs the 59 level-1 cases and 12 level-2 cases
+  through a real `<openui-card>` in Chromium: the level-1 comparison runs on the card session's own parse result
+  (`src/conformance/level1.ts`, the same code `npm run conformance` uses on lang-core's parser), and level 2 types and
+  clicks in the card's DOM with Playwright. It runs on a bare page with stub native cards (CI) and inside the demo
+  Home Assistant (`HA_URL=…`). The card got three small hooks for it: a `library` and a `toolProvider` override, and
+  actions announced as a cancelable `openui-action` event.
+- **Live model on the public demo, off by default.** `custom_components/openui/limits.py`: on a public instance
+  (`OPENUI_DEMO_PUBLIC=1`) live answers need `OPENUI_PUBLIC_LIVE=1`; then each client IP gets 5 an hour, the instance
+  100 a day, the prompt 400 characters and the whole request 20 000. The client IP is `connection.remote`, which is
+  the real visitor behind the proxy because the public config trusts the proxy's `X-Forwarded-For`. `openui/limits`
+  tells the card what is left; the card shows "Live model · N left", caps the prompt field, and when refused points at
+  the recorded answers. Counters are in memory; the nightly reset restarts Home Assistant, which clears them.
