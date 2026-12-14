@@ -1,0 +1,162 @@
+{
+ "id": "evening-edit",
+ "title": "Edit: add a gauge",
+ "prompt": "add a gauge for the outside temperature",
+ "source": "qwen3-next-80b-instruct",
+ "chunks": [
+  [
+   407,
+   "```"
+  ],
+  [
+   2,
+   "openu"
+  ],
+  [
+   1,
+   "i"
+  ],
+  [
+   0,
+   "\n"
+  ],
+  [
+   4,
+   "root"
+  ],
+  [
+   5,
+   " ="
+  ],
+  [
+   5,
+   " Stack"
+  ],
+  [
+   6,
+   "(["
+  ],
+  [
+   6,
+   "answer"
+  ],
+  [
+   4,
+   ","
+  ],
+  [
+   5,
+   " note"
+  ],
+  [
+   6,
+   ","
+  ],
+  [
+   5,
+   " lights"
+  ],
+  [
+   4,
+   ","
+  ],
+  [
+   5,
+   " climate"
+  ],
+  [
+   4,
+   ","
+  ],
+  [
+   6,
+   " curtains"
+  ],
+  [
+   5,
+   ","
+  ],
+  [
+   5,
+   " fan"
+  ],
+  [
+   5,
+   ","
+  ],
+  [
+   5,
+   " temperature"
+  ],
+  [
+   6,
+   "G"
+  ],
+  [
+   9,
+   "auge"
+  ],
+  [
+   2,
+   ","
+  ],
+  [
+   5,
+   " actions"
+  ],
+  [
+   6,
+   "])\n"
+  ],
+  [
+   2,
+   "temperature"
+  ],
+  [
+   6,
+   "G"
+  ],
+  [
+   4,
+   "auge"
+  ],
+  [
+   5,
+   " ="
+  ],
+  [
+   6,
+   " Gauge"
+  ],
+  [
+   5,
+   "(\""
+  ],
+  [
+   8,
+   "sensor"
+  ],
+  [
+   1,
+   ".out"
+  ],
+  [
+   6,
+   "side"
+  ],
+  [
+   6,
+   "_temperature"
+  ],
+  [
+   14,
+   "\")\n"
+  ],
+  [
+   0,
+   "```"
+  ]
+ ],
+ "base": "root = Stack([answer, note, lights, climate, curtains, fan, actions])\nlivingRoomLights = Query(\"get_states\", { domain: \"light\", area: \"living_room\" }, { rows: [] })\nanswer = Metric(\"lights on in the living room\", @Count(@Filter(livingRoomLights.rows, \"state\", \"==\", \"on\")))\nnote = TextContent(\"Dim the lights to warm 30%, turn on the fan, and close the curtains for evening comfort.\")\nlights = Stack(@Each(livingRoomLights.rows, \"l\", Entity(l.entity_id)), \"row\", \"s\", \"stretch\", \"start\", true)\nfan = Stack([Entity(\"fan.living_room_fan\")], \"row\", \"s\", \"stretch\", \"start\", true)\ncurtains = Stack([Entity(\"cover.living_room_window\")], \"row\", \"s\", \"stretch\", \"start\", true)\nactions = Buttons([\n  Button(\"Evening Mode\", Action([@Run(dimLights), @Run(turnOnFan), @Run(closeCurtains)]), \"primary\"),\n  Button(\"Cancel\", @Run(resetLights), \"secondary\")\n], \"row\")\ndimLights = Mutation(\"call_service\", { domain: \"light\", service: \"turn_on\", data: { entity_id: livingRoomLights.rows.entity_id, brightness_pct: 30, color_temp_kelvin: 2700 } })\nturnOnFan = Mutation(\"call_service\", { domain: \"fan\", service: \"set_percentage\", data: { entity_id: \"fan.living_room_fan\", percentage: 60 } })\ncloseCurtains = Mutation(\"call_service\", { domain: \"cover\", service: \"close_cover\", data: { entity_id: \"cover.living_room_window\" } })\nresetLights = Mutation(\"call_service\", { domain: \"light\", service: \"turn_off\", data: { entity_id: livingRoomLights.rows.entity_id } })",
+ "basePrompt": "set up evening mode for the living room"
+}
