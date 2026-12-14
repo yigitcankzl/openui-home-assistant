@@ -14,3 +14,8 @@ w.customCards.push({
   preview: true,
   documentationURL: "https://github.com/yigitcankzl/openui-home-assistant",
 });
+
+/** For the browser conformance run (scripts/browser-conformance.cjs): the spec's level-1 check,
+ *  run on the parse result of a real card element. */
+export { Level1, checkValidation, statementNames } from "./conformance/level1";
+export { mergeStatements } from "@openuidev/lang-core";

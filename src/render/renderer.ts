@@ -90,6 +90,8 @@ export class TreeRenderer {
   private errors = new Map<string, Map<string, string>>();
   /** Component types this renderer had no mapping for, in the last frame. */
   unknown: string[] = [];
+  /** True while a FormControl draws its control (the control then has no label of its own). */
+  labelled = false;
 
   constructor(
     readonly root: HTMLElement,

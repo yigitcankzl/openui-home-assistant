@@ -4,14 +4,14 @@
  * card renders from it on every load with no model call.
  */
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
-import { mergeStatements, type ActionEvent, type OpenUIError } from "@openuidev/lang-core";
+import { mergeStatements, type ActionEvent, type Library, type OpenUIError } from "@openuidev/lang-core";
 import { TreeRenderer, type CardHelpers } from "../render/renderer";
 import { treeStyles } from "../render/styles";
-import { Session } from "../runtime/session";
+import { Session, type Frame } from "../runtime/session";
 import { DEFAULT_DOMAINS, LIVE_TOOLS, createTools, type Hass, type ServiceCall } from "../runtime/tools";
 import { homeContext } from "../runtime/context";
 import { DEMOS, demoById, replay, type Recording } from "../runtime/demos";
-import { generate, type GenerateRequest } from "../runtime/model";
+import { GenerateError, fetchLimits, generate, type GenerateRequest, type Limits } from "../runtime/model";
 import { keepProgram } from "./keep";
 import level1 from "../generated/conformance-level1.json";
 import ui from "../generated/conformance-ui.json";
@@ -49,6 +49,8 @@ export class OpenUICard extends LitElement {
     _source: { state: true },
     _editing: { state: true },
     _live: { state: true },
+    _limits: { state: true },
+    _limited: { state: true },
   };
 
   _config!: OpenUICardConfig;
@@ -59,6 +61,10 @@ export class OpenUICard extends LitElement {
   _editing = false;
   /** null until the first live request says whether a model is configured. */
   _live: boolean | null = null;
+  /** Live-answer limits on a public instance (null: none, or an older integration). */
+  _limits: Limits | null = null;
+  /** The last request was refused by a limit: point at the recorded answers. */
+  _limited = false;
 
   private _hass?: Hass;
   private helpers?: CardHelpers;
@@ -77,6 +83,16 @@ export class OpenUICard extends LitElement {
   private cancel?: () => void;
   /** The last live stream, kept for recording demos: [ms since previous chunk, text]. */
   lastStream: Recording | null = null;
+  /** Another component library (the conformance run uses the spec's fixture library). */
+  library?: Library;
+  /** Other tools for Query and Mutation (the conformance run uses the fixture's tools). */
+  toolProvider?: Record<string, (args: Record<string, unknown>) => unknown>;
+  /** The last frame drawn: lang-core's parse result, the evaluated tree and what is pending. */
+  frame?: Frame;
+  /** The renderer's view of the screen (statement lookup, unknown components). */
+  get screen(): TreeRenderer | undefined {
+    return this.renderer;
+  }
 
   static getConfigElement() {
     return document.createElement("openui-card-editor");
@@ -97,7 +113,13 @@ export class OpenUICard extends LitElement {
   set hass(hass: Hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) return;
+    if (first) {
+      void fetchLimits(hass).then((limits) => {
+        this._limits = limits;
+        if (limits && (!limits.live || limits.model === false)) this._live = false;
+      });
+      return;
+    }
     this.refreshLive();
     this.schedule();
   }
@@ -146,11 +168,7 @@ export class OpenUICard extends LitElement {
     const screen = this.renderRoot.querySelector<HTMLElement>(".oui-screen");
     if (!screen || !this.helpers) return;
     this.renderer = new TreeRenderer(screen, () => this.schedule());
-    this.session = new Session({
-      tools: () => this.tools,
-      onAction: (event) => this.onAction(event),
-      onChange: () => this.schedule(),
-    });
+    this.session = this.newSession();
     this._stats = { statements: 0, reused: 0, ms: 0, frames: 0 };
     this.program = this._config.program ?? "";
     this.response = this.program;
@@ -164,6 +182,10 @@ export class OpenUICard extends LitElement {
   }
 
   // ── Frames ──
+
+  private newSession(): Session {
+    return new Session({ library: this.library, tools: () => (this.toolProvider ?? this.tools) as never, onAction: (event) => this.onAction(event), onChange: () => this.schedule() });
+  }
 
   private tools = createTools(() => this._hass, {
     allowedDomains: undefined,
@@ -200,7 +222,7 @@ export class OpenUICard extends LitElement {
   private draw(): void {
     if (!this.session || !this.renderer || !this.helpers) return;
     const started = performance.now();
-    const frame = this.session.frame(this.response, this.streaming);
+    const frame = (this.frame = this.session.frame(this.response, this.streaming));
     const drawn = this.renderer.render(frame.root, {
       helpers: this.helpers,
       hass: this._hass,
@@ -249,7 +271,7 @@ export class OpenUICard extends LitElement {
     this.demoId = demo.id;
     // A demo is a fresh program in a fresh session.
     this.session?.dispose();
-    this.session = new Session({ tools: () => this.tools, onAction: (e) => this.onAction(e), onChange: () => this.schedule() });
+    this.session = this.newSession();
     this.program = "";
     this.response = "";
     this.streaming = true;
@@ -274,7 +296,7 @@ export class OpenUICard extends LitElement {
     const run = this.begin();
     if (!base) {
       this.session?.dispose();
-      this.session = new Session({ tools: () => this.tools, onAction: (e) => this.onAction(e), onChange: () => this.schedule() });
+      this.session = this.newSession();
     }
     let reply = "";
     const chunks: [number, string][] = [];
@@ -294,14 +316,18 @@ export class OpenUICard extends LitElement {
         this.schedule();
       });
       this.cancel = handle.cancel;
-      const model = await handle.done;
+      const { model, limits } = await handle.done;
       if (run !== this.run) return;
       this._live = true;
+      this._limited = false;
+      if (limits) this._limits = limits;
       this.lastStream = { id: "live", title: request.prompt, prompt: request.prompt, source: model, chunks };
     } catch (error) {
       if (run !== this.run) return;
       const message = error instanceof Error ? error.message : String(error);
       if (/No model configured/i.test(message)) this._live = false;
+      if (error instanceof GenerateError && error.limits) this._limits = error.limits;
+      this._limited = error instanceof GenerateError && error.limited;
       this.streaming = false;
       this.response = base;
       this._busy = false;
@@ -338,7 +364,10 @@ export class OpenUICard extends LitElement {
 
   // ── Actions, toasts, Keep ──
 
+  /** Every action is announced as a cancelable `openui-action` event first; a listener can handle it. */
   private onAction(event: ActionEvent): void {
+    const announced = new CustomEvent("openui-action", { detail: event, bubbles: true, composed: true, cancelable: true });
+    if (!this.dispatchEvent(announced)) return;
     if (event.type === "open_url") {
       window.open(String(event.params?.url ?? ""), "_blank", "noopener");
     } else if (event.type === "CopyToClipboard") {
@@ -422,8 +451,7 @@ export class OpenUICard extends LitElement {
       <ha-card class="prompt">
         <div class="head">
           <span class="title">${this._config?.title ?? "OpenUI"}</span>
-          ${this._live === true ? html`<span class="badge live">Live model</span>` : nothing}
-          ${this._live === false ? html`<span class="badge">Replay only</span>` : nothing}
+          ${this.renderBadge()}
         </div>
         <div class="ask">
           <input
@@ -435,12 +463,13 @@ export class OpenUICard extends LitElement {
             }}
             placeholder=${this.program ? "Change this screen… e.g. add the kitchen lights" : "Ask for a screen… e.g. set up evening mode for the living room"}
             ?disabled=${this._busy}
+            maxlength=${this._limits?.max_prompt ?? 2000}
             aria-label="Ask OpenUI"
           />
           <ha-button ?loading=${this._busy} @click=${this.submit}>${this.program ? "Change" : "Ask"}</ha-button>
         </div>
-        <div class="demos">
-          <span class="hint">Replay:</span>
+        <div class="demos ${this._limited ? "suggest" : ""}">
+          <span class="hint">${this._limited ? "Recorded answers:" : "Replay:"}</span>
           ${DEMOS.map(
             (demo) => html`<button class="chip" ?disabled=${this._busy} @click=${() => this.playDemo(demo)}>${demo.title}</button>`,
           )}
@@ -448,6 +477,16 @@ export class OpenUICard extends LitElement {
         ${this._status ? html`<div class="status">${this._status}</div>` : nothing}
       </ha-card>
     `;
+  }
+
+  private renderBadge() {
+    const limits = this._limits;
+    if (limits?.public && !limits.live) return html`<span class="badge">Recorded answers</span>`;
+    if (this._live === false) return html`<span class="badge">Replay only</span>`;
+    const left = limits?.left;
+    if (left !== null && left !== undefined)
+      return html`<span class="badge ${left ? "live" : ""}" title="Live answers left for you on this public demo">Live model · ${left} left</span>`;
+    return this._live === true ? html`<span class="badge live">Live model</span>` : nothing;
   }
 
   private renderConformance() {
@@ -551,6 +590,10 @@ export class OpenUICard extends LitElement {
       .chip:disabled {
         opacity: 0.5;
         cursor: default;
+      }
+      .demos.suggest .chip {
+        border-color: var(--primary-color);
+        color: var(--primary-color);
       }
       .status {
         color: var(--secondary-text-color);

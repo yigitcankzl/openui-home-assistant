@@ -574,10 +574,14 @@ const FormControl: Draw = (r, key, node, _mode, form) => {
   const label = slot.el.firstElementChild as HTMLElement;
   setText(label, `${str(node.props.label)}${required ? " *" : ""}`);
   setText(slot.el.lastElementChild!, str(node.props.hint));
-  sync(slot.body!, isElementNode(input) ? [r.node(input, `${key}/input`, "inline", form)] : []);
+  // Drawn under this FormControl's label, the control shows no floating label of its own.
+  r.labelled = true;
+  const drawn = isElementNode(input) ? [r.node(input, `${key}/input`, "inline", form)] : [];
+  r.labelled = false;
+  sync(slot.body!, drawn);
   // The label names the control for assistive technology.
   const control = slot.body!.querySelector<HTMLElement>("input, textarea, select, ha-input, ha-select, ha-textarea");
-  if (control) setAttr(control, "aria-label", str(node.props.label));
+  if (control && !control.closest(".oui-choices")) setAttr(control, "aria-label", str(node.props.label));
   return slot.el;
 };
 
@@ -620,7 +624,7 @@ const Input: Draw = (r, key, node, _mode, form) => {
   input.dataset.statement = node.statementId ?? "";
   const value = str(r.value(node, form, ""));
   if (input.value !== value) input.value = value;
-  setAttr(input, "label", has(node, "type") || slot.el.parentElement?.classList.contains("oui-control-body") ? null : humanize(str(p.name)));
+  setAttr(input, "label", has(node, "type") || r.labelled ? null : humanize(str(p.name)));
   setAttr(input, "placeholder", str(p.placeholder) || null);
   setAttr(input, "type", ["email", "password", "number", "url"].includes(str(p.type)) ? str(p.type) : null);
   (input as { disabled: boolean }).disabled = r.streaming;
@@ -670,7 +674,7 @@ const Select: Draw = (r, key, node, _mode, form) => {
   }
   const value = str(r.value(node, form, ""));
   if (select.value !== value) select.value = value;
-  setAttr(select, "label", humanize(str(p.name)));
+  setAttr(select, "label", r.labelled ? null : humanize(str(p.name)));
   select.disabled = r.streaming;
   r.register(form, node, () => r.value(node, form));
   showError(r, slot, form, str(p.name));
@@ -754,8 +758,9 @@ const Slider: Draw = (r, key, node, _mode, form) => {
 function choiceGroup(r: TreeRenderer, key: string, node: ElementNode, form: string | undefined, kind: "checkbox" | "radio" | "switch"): HTMLElement {
   const p = node.props;
   const items = list(p.items).map(props);
-  const slot = fieldSlot(r, key, `group:${kind}`, node, form, () => div(`oui-choices ${kind} ${str(p.variant) || "clear"}`));
+  const slot = fieldSlot(r, key, `group:${kind}`, node, form, () => div("oui-choices"));
   const box = slot.el.firstElementChild as HTMLElement;
+  setAttr(box, "class", `oui-choices ${kind} ${str(p.variant) || "clear"}`);
   // Defaults: defaultChecked per item (checkbox, switch) or defaultValue (radio).
   const seeded = kind === "radio" ? p.defaultValue : Object.fromEntries(items.filter((i) => i.defaultChecked !== undefined).map((i) => [str(i.name), Boolean(i.defaultChecked)]));
   r.applyDefault(node, form, kind === "radio" ? "radiogroup" : kind === "switch" ? "switchgroup" : "checkboxgroup", kind === "radio" ? seeded : Object.keys(seeded as object).length ? seeded : undefined);
