@@ -82,7 +82,7 @@ const STATE = (keys) => Object.fromEntries(keys.map((k) => [k, JSON.parse(JSON.s
 
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ["--mute-audio"], executablePath: process.env.CHROMIUM || undefined });
-  const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, serviceWorkers: "block" });
   page.on("pageerror", (e) => console.error("page error:", e.message));
   let mode;
   if (HA) {

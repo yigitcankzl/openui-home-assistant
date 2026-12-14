@@ -3,7 +3,7 @@
 const { chromium } = require(process.env.PLAYWRIGHT ?? "playwright");
 const out = process.argv[2] ?? "docs/shots";
 (async () => {
-  const b = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  const b = await chromium.launch({ headless: true, args: ["--mute-audio"], executablePath: process.env.CHROMIUM || undefined });
   const p = await b.newPage({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
   await p.goto("http://localhost:8123/openui-demo/openui?edit=1", { waitUntil: "networkidle" });
   await p.waitForTimeout(3000);

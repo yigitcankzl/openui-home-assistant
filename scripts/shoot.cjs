@@ -41,10 +41,13 @@ async function playDemo(page, demo, name) {
   await page.screenshot({ path: `${out}/${name}-3-done.png`, fullPage: true });
   const state = await cardState(page);
   log(`${name}: ${state.frames} frames, status "${state.status}"`);
+  // Dial cards should be dial-sized: their height, for the record.
+  const dials = await page.evaluate(`(() => { ${deep} const c = find(document, "openui-card"); return [...c.shadowRoot.querySelectorAll("hui-thermostat-card, hui-gauge-card, hui-light-card")].map((el) => el.localName + " " + Math.round(el.getBoundingClientRect().width) + "x" + Math.round(el.getBoundingClientRect().height) + " line " + getComputedStyle(el.parentElement).alignContent); })()`);
+  if (dials.length) log(`${name} dials: ${dials.join(", ")}`);
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"], executablePath: process.env.CHROMIUM || undefined });
   for (const demo of DEMOS) {
     const page = await open(browser);
     if (demo === DEMOS[0]) await lightsOn(page).then(() => page.waitForTimeout(1000));

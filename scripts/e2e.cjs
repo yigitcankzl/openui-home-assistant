@@ -13,15 +13,18 @@ const gallery = readFileSync("test/programs/gallery.oui", "utf8");
 
 // In the page: a card in an overlay over the dashboard, with Home Assistant's live hass.
 const MOUNT = async (config) => {
-  document.getElementById("oui-e2e")?.remove();
+  window.__host?.remove();
   const host = document.createElement("div");
   host.id = "oui-e2e";
   host.style.cssText = "position:fixed;inset:0;overflow:auto;z-index:10;padding:24px 16px;box-sizing:border-box;background:var(--lovelace-background, var(--primary-background-color));";
   const inner = document.createElement("div");
   inner.style.cssText = "max-width:960px;margin:0 auto;";
   host.append(inner);
-  document.body.append(host);
+  // Inside Home Assistant's own tree: native cards read hass, config and localize from the
+  // contexts it provides, which a card mounted outside it would not get.
   const ha = document.querySelector("home-assistant");
+  ha.shadowRoot.append(host);
+  window.__host = host;
   const card = document.createElement("openui-card");
   card.setConfig({ type: "custom:openui-card", ...config });
   card.hass = ha.hass;
@@ -42,14 +45,26 @@ const WATCH = () => {
   const card = window.__card;
   const screen = card.shadowRoot.querySelector(".oui-screen");
   const first = new WeakMap();
+  const moved = new WeakSet();
   const moves = [];
+  const settleMoves = [];
   let maxSkeletons = 0;
   let sawPartial = false;
   let frames = 0;
-  window.__watch = { moves, get maxSkeletons() { return maxSkeletons; }, get frames() { return frames; }, get sawPartial() { return sawPartial; }, stop: false };
+  window.__watch = { moves, settleMoves, get maxSkeletons() { return maxSkeletons; }, get frames() { return frames; }, get sawPartial() { return sawPartial; }, stop: false };
+  const height = new WeakMap();
+  const name = (el) => `${el.localName}.${[...el.classList].join(".")}${el.dataset?.name ? `[${el.dataset.name}]` : ""}`;
   const tick = () => {
     if (window.__watch.stop) return;
     frames++;
+    // What changed height this frame (to name the cause of a move).
+    const grew = [];
+    for (const el of screen.querySelectorAll(".oui-skeleton, .oui-screen > *, .oui-stack > *, .oui-controls > *")) {
+      const h = Math.round(el.getBoundingClientRect().height);
+      const was = height.get(el);
+      height.set(el, h);
+      if (was !== undefined && Math.abs(was - h) > 1 && grew.length < 3) grew.push(`${name(el)} ${was}->${h}`);
+    }
     const top = screen.getBoundingClientRect().top;
     const skeletons = screen.querySelectorAll(".oui-skeleton").length;
     maxSkeletons = Math.max(maxSkeletons, skeletons);
@@ -61,7 +76,12 @@ const WATCH = () => {
       const y = Math.round((rect.top - top) * 2) / 2;
       const seen = first.get(el);
       if (seen === undefined) first.set(el, y);
-      else if (Math.abs(seen - y) > 1 && moves.length < 20) moves.push(`${el.localName}.${[...el.classList].join(".")} ${seen} -> ${y}`);
+      else if (Math.abs(seen - y) > 1 && !moved.has(el)) {
+        moved.add(el);
+        // While chunks arrive vs after the stream (Query data arrives then and may resize what reads it).
+        const list = card._busy ? moves : settleMoves;
+        if (list.length < 12) list.push(`${name(el)} ${seen} -> ${y}${grew.length ? ` (resized: ${grew.join(", ")})` : ""}`);
+      }
     }
     requestAnimationFrame(tick);
   };
@@ -89,7 +109,7 @@ const idle = (page) => page.waitForFunction(() => window.__card && !window.__car
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ["--mute-audio"], executablePath: process.env.CHROMIUM || undefined });
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
-  page.on("pageerror", (e) => console.error("page error:", e.message));
+  page.on("pageerror", (e) => console.error("page error:", e.message, "@", String(e.stack ?? "").split("\n").slice(1, 3).join(" ").trim()));
   await page.goto(`${base}/openui-demo/openui`, { waitUntil: "networkidle" });
   const version = await page.evaluate(() => document.querySelector("home-assistant").hass.config.version);
 
@@ -103,7 +123,7 @@ const idle = (page) => page.waitForFunction(() => window.__card && !window.__car
 
   const frameCost = {};
   for (const id of ["evening", "whats-on", "energy", "tour"]) {
-    await test(`${id}: streams with a placeholder per pending slot, and no shown section moves`, async () => {
+    await test(`${id}: streams with a placeholder per pending slot; no shown section moves while chunks arrive`, async () => {
       await page.evaluate(MOUNT, {});
       await page.evaluate(WATCH);
       await page.evaluate((demo) => window.__card.playDemo(demo), demos[id]);
@@ -112,15 +132,15 @@ const idle = (page) => page.waitForFunction(() => window.__card && !window.__car
       const watch = await page.evaluate(() => {
         window.__watch.stop = true;
         const c = window.__card;
-        return { moves: window.__watch.moves, maxSkeletons: window.__watch.maxSkeletons, sawPartial: window.__watch.sawPartial, frames: c._stats.frames, ms: c._stats.ms, statements: c._stats.statements, left: c.shadowRoot.querySelectorAll(".oui-skeleton").length, errorCards: c.shadowRoot.querySelectorAll("hui-error-card").length };
+        return { moves: window.__watch.moves, settleMoves: window.__watch.settleMoves, maxSkeletons: window.__watch.maxSkeletons, sawPartial: window.__watch.sawPartial, frames: c._stats.frames, ms: c._stats.ms, statements: c._stats.statements, left: c.shadowRoot.querySelectorAll(".oui-skeleton").length, errorCards: c.shadowRoot.querySelectorAll("hui-error-card").length };
       });
       frameCost[id] = Math.round(watch.ms * 100) / 100;
       assert(watch.maxSkeletons > 0 && watch.sawPartial, "no placeholder was shown next to drawn content while streaming");
       assert(watch.left === 0, `${watch.left} placeholders left after the stream`);
       assert(watch.errorCards === 0, `${watch.errorCards} error cards`);
-      assert(watch.moves.length === 0, `sections moved: ${watch.moves.join("; ")}`);
+      assert(watch.moves.length === 0, `sections moved while chunks arrived: ${watch.moves.join("; ")}`);
       await page.screenshot({ path: `${shots}/e2e-${id}.png`, fullPage: false });
-      return { frames: watch.frames, msPerFrame: frameCost[id], maxPlaceholders: watch.maxSkeletons };
+      return { frames: watch.frames, msPerFrame: frameCost[id], maxPlaceholders: watch.maxSkeletons, movedAfterStream: watch.settleMoves.length };
     });
   }
 
@@ -143,7 +163,7 @@ tiles = Stack(@Each(lights.rows, "l", Entity(l.entity_id)), "row", "s", "stretch
     await page.waitForFunction(() => window.__card.shadowRoot.querySelector(".oui-metric .value"), null, { timeout: 10000 });
     const want = await page.evaluate(() => Object.values(document.querySelector("home-assistant").hass.states).filter((e) => e.entity_id.startsWith("light.") && e.state === "on").length);
     const shown = await page.evaluate(() => window.__card.shadowRoot.querySelector(".oui-metric .value").textContent);
-    const seen = await page.evaluate(() => window.__seen);
+    const seen = await page.evaluate(() => window.__seen.filter((v) => v.trim()));
     assert(shown === String(want), `shows ${shown}, Home Assistant has ${want} lights on`);
     assert(want === 0 || !seen.includes("0"), `showed 0 on the way: ${seen}`);
     return { lightsOn: want };
@@ -158,7 +178,7 @@ tile = Entity("light.bed_light")
 go = Button("Turn on the bed light", Action([@Run(on)]), "primary")
 `;
     await page.evaluate(MOUNT, { program });
-    await page.locator("#oui-e2e button", { hasText: "Turn on the bed light" }).click();
+    await page.locator("#oui-e2e ha-button, #oui-e2e button.oui-button", { hasText: "Turn on the bed light" }).first().click();
     await page.waitForFunction(() => document.querySelector("home-assistant").hass.states["light.bed_light"].state === "on", null, { timeout: 10000 });
     await page.waitForTimeout(500);
     const active = await page.evaluate(() => window.__card.shadowRoot.querySelector("hui-tile-card")?.hasAttribute("data-active"));
@@ -175,7 +195,7 @@ f = Form("scene", Buttons([Button("Save", @ToAssistant("Save"), "primary")]), [F
       window.__events = [];
       window.__card.addEventListener("openui-action", (e) => (e.preventDefault(), window.__events.push(e.detail)));
     });
-    const save = page.locator("#oui-e2e button", { hasText: "Save" });
+    const save = page.locator("#oui-e2e ha-button, #oui-e2e button.oui-button", { hasText: "Save" }).first();
     await save.click();
     await page.waitForTimeout(300);
     assert((await page.evaluate(() => window.__events.length)) === 0, "submitted an empty required field");
@@ -198,6 +218,9 @@ f = Form("scene", Buttons([Button("Save", @ToAssistant("Save"), "primary")]), [F
       return (await import(url)).mergeStatements(a, b);
     }, [demo.base, patch]);
     assert(out.program === merged, "the program on screen is not base + patch");
+    await page.waitForTimeout(1500);
+    const left = await page.evaluate(() => window.__card.shadowRoot.querySelectorAll(".oui-skeleton").length);
+    assert(left === 0, `${left} placeholders left after the edit`);
     await page.screenshot({ path: `${shots}/e2e-edit.png` });
     return { baseStatements: demo.base.split("\n").filter(Boolean).length, patchStatements: patch.split("\n").filter((l) => /^\$?\w+\s*=/.test(l)).length };
   });
@@ -206,7 +229,7 @@ f = Form("scene", Buttons([Button("Save", @ToAssistant("Save"), "primary")]), [F
     const before = await page.evaluate(() => document.querySelector("home-assistant").hass.callWS({ type: "lovelace/config", url_path: "openui-demo" }));
     try {
       await page.evaluate(MOUNT, { demo: "evening" });
-      await page.evaluate(() => document.getElementById("oui-e2e").remove());
+      await page.evaluate(() => window.__host.remove());
       const card = page.locator("openui-card").first();
       await card.evaluate((el, demo) => el.playDemo(demo), demos.evening);
       await page.waitForFunction(() => {
@@ -239,7 +262,7 @@ f = Form("scene", Buttons([Button("Save", @ToAssistant("Save"), "primary")]), [F
       assert(out.errorCards === 0, `${out.errorCards} error cards`);
       assert(out.charts === 9, `${out.charts} charts`);
       // The whole page of the overlay, top to bottom.
-      const height = await page.evaluate(() => document.getElementById("oui-e2e").scrollHeight);
+      const height = await page.evaluate(() => window.__host.scrollHeight);
       await page.setViewportSize({ width: 1280, height: Math.min(height + 48, 12000) });
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${shots}/gallery-${scheme}.png` });
