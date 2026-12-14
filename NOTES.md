@@ -130,3 +130,51 @@ grey cloud.
   the real visitor behind the proxy because the public config trusts the proxy's `X-Forwarded-For`. `openui/limits`
   tells the card what is left; the card shows "Live model · N left", caps the prompt field, and when refused points at
   the recorded answers. Counters are in memory; the nightly reset restarts Home Assistant, which clears them.
+- **Placeholders through partial statements.** Streaming the recorded demos showed three ways lang-core leaves a list
+  item out mid-stream besides "not arrived": a statement that reads a name still being typed (`answer = Me`), a
+  component whose required prop is still null (`form = Form("x", buttons, …)` before `buttons`), and a statement that
+  has started but is empty (`table = Card(`). The renderer lines items up with the written names by statement id and
+  keeps a placeholder for each. A test streams every recorded demo and checks the root never loses a slot.
+- **Placeholder heights.** First from a table by type (or by name), then the real height of the same type once one
+  has been drawn on the page. A component that arrives shorter than its placeholder keeps the placeholder's height as
+  a min-height until the stream ends, so nothing below moves up mid-stream; the screen settles once after the last
+  chunk. This is the one intended difference between a streamed and a fresh render, and the prefix test ignores
+  exactly that min-height. Query data that lands after the stream can still resize what reads it; the e2e test counts
+  those moves separately (`movedAfterStream`) and does not fail on them.
+- **E2E inside Home Assistant's tree.** Native cards read `hass`, config and `localize` from contexts that
+  `home-assistant` provides; a test card mounted on `document.body` made them throw "reading 'config'". The e2e card is
+  mounted in `home-assistant`'s shadow root. One page error remains on every page load,
+  "Cannot read properties of undefined (reading 'addEventListener')", thrown inside the frontend's own `app.js`; it
+  also appears before any OpenUI card is drawn.
+- **Recordings.** All five demos re-recorded with the live model for the 82-component library. The recorder asks
+  again (up to three takes) when the answer needed a repair, and keeps the repair when every take did; the replay
+  shows it like the live path. The tour needed a repair in three takes once and none on the final recording.
+- **A statement that never came.** The base of the recorded edit demo is the model's real evening answer, which
+  names `climate` in the root but never defines it. While streaming it has a placeholder; once the stream ends the
+  renderer leaves it out (spec 4.5) instead of shimmering forever, and nothing waits on it.
+- **Thermostat in the compact grid.** In the demo dashboard's wrapped rows the thermostat card's own `:host` height of
+  100% took the whole row (694 px for a 386 px card). Dial cards there now get `height: auto`; `scripts/shoot.cjs` logs
+  their size.
+
+## Public demo update (prepared, not applied)
+
+Only the integration (`openui/`, which carries the built card) and `docker-compose.yml` (the live-model and limit
+variables) change; `config/`, `config.pristine/`, `demo/`, `theme/`, `reset.sh` and the nightly cron stay as they are.
+Live answers stay off unless `.env` next to the compose file has `OPENUI_PUBLIC_LIVE=1` and `model.env` holds a
+model.
+
+```sh
+# here
+scripts/deploy-bundle.sh                       # dist/openui-ha-deploy.tar.gz (no secrets)
+scp dist/openui-ha-deploy.tar.gz HOST:~/openui-ha/
+# on the host
+cd ~/openui-ha
+tar -czf rollback-$(date +%Y%m%d-%H%M).tar.gz -C openui-ha-deploy openui docker-compose.yml
+rm -rf staging && mkdir staging && tar -C staging -xzf openui-ha-deploy.tar.gz
+diff staging/openui-ha-deploy/docker-compose.yml openui-ha-deploy/docker-compose.yml   # only the OPENUI_* lines
+rsync -a --delete staging/openui-ha-deploy/openui/ openui-ha-deploy/openui/
+cp staging/openui-ha-deploy/docker-compose.yml openui-ha-deploy/
+cd openui-ha-deploy && docker compose up -d ha && docker compose restart ha
+# rollback
+cd ~/openui-ha && tar -C openui-ha-deploy -xzf rollback-<stamp>.tar.gz && cd openui-ha-deploy && docker compose up -d ha && docker compose restart ha
+```
