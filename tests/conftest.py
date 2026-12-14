@@ -101,13 +101,16 @@ class FakeHass:
 class FakeConnection:
     """Records what the handler sends back over the websocket."""
 
-    def __init__(self):
+    def __init__(self, remote=None):
+        self.remote = remote
         self.subscriptions: dict = {}
         self.results: list[int] = []
+        self.result_values: dict = {}
         self.events: list[dict] = []
 
     def send_result(self, msg_id, result=None):
         self.results.append(msg_id)
+        self.result_values[msg_id] = result
 
     def send_message(self, message):
         self.events.append(message["event"])

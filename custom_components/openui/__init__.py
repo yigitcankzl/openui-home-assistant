@@ -3,7 +3,7 @@
 The integration does three things, once, in ``async_setup``:
   1. serves ``www/openui-card.js`` at ``/openui/openui-card.js``,
   2. adds that URL to every frontend page load (so no Lovelace resource is needed),
-  3. registers the ``openui/generate`` websocket command.
+  3. registers the ``openui/generate`` and ``openui/limits`` websocket commands.
 
 The model is configured either with a config entry (Settings > Devices & services >
 Add integration > OpenUI) or with the ``OPENUI_LLM_API_BASE``, ``OPENUI_LLM_API_KEY``
@@ -28,7 +28,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .const import CARD_URL, DOMAIN
-from .websocket import ws_generate
+from .websocket import ws_generate, ws_limits
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +56,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     frontend.add_extra_js_url(hass, f"{CARD_URL}?v={version}")
 
     websocket_api.async_register_command(hass, ws_generate)
+    websocket_api.async_register_command(hass, ws_limits)
     return True
 
 

@@ -3,7 +3,9 @@
 #   config.pristine/  configuration.yaml for the public demo, trusted_users.yaml (filled on first boot)
 #   config/           Home Assistant's live config; reset.sh restores it from config.pristine/
 #   openui/ demo/ theme/   the integration, the first-boot seeding, the dashboard look
-# A live model is optional: model.env with OPENUI_LLM_API_BASE, OPENUI_LLM_API_KEY, OPENUI_LLM_MODEL.
+# A live model is optional: model.env with OPENUI_LLM_API_BASE, OPENUI_LLM_API_KEY, OPENUI_LLM_MODEL,
+# and OPENUI_PUBLIC_LIVE=1 in .env next to this file (or the shell) to switch it on. Off by default;
+# the limits below then apply (custom_components/openui/limits.py).
 services:
   ha:
     image: ghcr.io/home-assistant/home-assistant:2026.12.2
@@ -13,6 +15,12 @@ services:
     environment:
       TZ: Europe/Berlin
       OPENUI_DEMO_PUBLIC: "1"
+      # Live model answers on this public demo: off unless "1" (and model.env holds a model).
+      OPENUI_PUBLIC_LIVE: "${OPENUI_PUBLIC_LIVE:-0}"
+      OPENUI_LIMIT_PER_IP_HOUR: "5"
+      OPENUI_LIMIT_PER_DAY: "100"
+      OPENUI_MAX_PROMPT_CHARS: "400"
+      OPENUI_MAX_REQUEST_CHARS: "20000"
       OPENUI_RATE_LIMIT_PER_HOUR: "30"
     env_file:
       - path: ./model.env

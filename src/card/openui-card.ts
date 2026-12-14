@@ -269,20 +269,28 @@ export class OpenUICard extends LitElement {
   async playDemo(demo: Recording): Promise<void> {
     const run = this.begin();
     this.demoId = demo.id;
-    // A demo is a fresh program in a fresh session.
+    // A demo is a fresh program in a fresh session; an edit demo starts from the program it edited.
     this.session?.dispose();
     this.session = this.newSession();
-    this.program = "";
-    this.response = "";
+    const base = demo.base ?? "";
+    this.program = base;
+    this.response = base;
+    if (base) {
+      this.streaming = false;
+      this.draw();
+    }
     this.streaming = true;
+    let reply = "";
     let cancelled = false;
     this.cancel = () => (cancelled = true);
     const done = await replay(demo, (text) => {
-      this.response += text;
+      reply += text;
+      // Like a live edit: later statements win over the program's while the patch streams.
+      this.response = base ? `${base}\n${reply}` : reply;
       this.schedule();
     }, { cancelled: () => cancelled || run !== this.run });
     if (!done) return;
-    this.finish(this.response);
+    this.finish(base ? mergeStatements(base, reply) : reply);
   }
 
   /** Ask the model. With a program on screen this is an edit: the reply is a patch. */

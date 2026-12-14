@@ -18,16 +18,16 @@ import json
 import logging
 import os
 from pathlib import Path
-import time
 from typing import Any
 
 import aiohttp
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from . import limits
 from .const import CONF_API_KEY, CONF_BASE_URL, CONF_MODEL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,27 +42,11 @@ NO_MODEL_MESSAGE = (
 )
 
 
-BUSY_MESSAGE = (
-    "This public demo has used its live model requests for this hour. "
-    "Try a replay demo, or ask again later."
-)
+BUSY_MESSAGE = limits.HOURLY_MESSAGE
 
 
-def over_rate_limit(hass: HomeAssistant) -> bool:
-    """Count a live request against OPENUI_RATE_LIMIT_PER_HOUR (unset or 0: no limit).
-
-    One shared budget for the whole instance, for a public demo where every visitor is the same user.
-    """
-    limit = int(os.environ.get("OPENUI_RATE_LIMIT_PER_HOUR") or 0)
-    if limit <= 0:
-        return False
-    now = time.monotonic()
-    stamps = [t for t in hass.data.setdefault(DOMAIN, {}).get("requests", []) if now - t < 3600]
-    hass.data[DOMAIN]["requests"] = stamps
-    if len(stamps) >= limit:
-        return True
-    stamps.append(now)
-    return False
+def _counters(hass: HomeAssistant) -> limits.Counters:
+    return hass.data.setdefault(DOMAIN, {}).setdefault("counters", limits.Counters())
 
 
 class UpstreamError(Exception):
@@ -192,8 +176,11 @@ async def ws_generate(
     if settings is None:
         send({"type": "error", "message": NO_MODEL_MESSAGE})
         return
-    if over_rate_limit(hass):
-        send({"type": "error", "message": BUSY_MESSAGE})
+    settings_limits = limits.Settings.from_env()
+    ip = getattr(connection, "remote", None)
+    if refused := limits.check(_counters(hass), settings_limits, ip, msg):
+        send({"type": "error", "message": refused, "limited": True,
+              "limits": limits.status(_counters(hass), settings_limits, ip)})
         return
 
     api_key = settings[CONF_API_KEY]
@@ -223,4 +210,16 @@ async def ws_generate(
         _LOGGER.debug("openui/generate failed: %s", message)
         send({"type": "error", "message": message})
     else:
-        send({"type": "done", "model": settings[CONF_MODEL]})
+        send({"type": "done", "model": settings[CONF_MODEL],
+              "limits": limits.status(_counters(hass), settings_limits, ip)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "openui/limits"})
+@callback
+def ws_limits(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Whether live answers are on here, and how many this visitor has left."""
+    result = limits.status(_counters(hass), limits.Settings.from_env(), getattr(connection, "remote", None))
+    result["model"] = model_settings(hass) is not None
+    connection.send_result(msg["id"], result)

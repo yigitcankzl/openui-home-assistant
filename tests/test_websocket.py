@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import aiohttp
 import pytest
 
-from custom_components.openui import websocket
+from custom_components.openui import limits, websocket
 from custom_components.openui.websocket import (
     BUSY_MESSAGE,
     NO_MODEL_MESSAGE,
@@ -23,7 +23,11 @@ from .conftest import API_KEY, CONTENT, FakeConnection, FakeHass
 
 FRESH_PROMPT = (websocket.PROMPT_DIR / "system_prompt.txt").read_text("utf-8")
 MESSAGES = [{"role": "user", "content": "hi"}]
-ENV_VARS = ("OPENUI_LLM_API_BASE", "OPENUI_LLM_API_KEY", "OPENUI_LLM_MODEL", "OPENUI_RATE_LIMIT_PER_HOUR")
+ENV_VARS = (
+    "OPENUI_LLM_API_BASE", "OPENUI_LLM_API_KEY", "OPENUI_LLM_MODEL", "OPENUI_RATE_LIMIT_PER_HOUR",
+    "OPENUI_DEMO_PUBLIC", "OPENUI_PUBLIC_LIVE", "OPENUI_LIMIT_PER_IP_HOUR", "OPENUI_LIMIT_PER_DAY",
+    "OPENUI_MAX_PROMPT_CHARS", "OPENUI_MAX_REQUEST_CHARS",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -161,7 +165,7 @@ async def test_generate_streams_chunks_then_done(monkeypatch, upstream, session)
     assert conn.events == [
         {"type": "chunk", "text": CONTENT[0]},
         {"type": "chunk", "text": CONTENT[1]},
-        {"type": "done", "model": "test-model"},
+        {"type": "done", "model": "test-model", "limits": {"public": False, "live": True, "left": None, "per_ip_hour": None, "per_day": None, "max_prompt": None}},
     ]
     system, user = upstream.requests[0]["body"]["messages"]
     assert system == {"role": "system", "content": FRESH_PROMPT}
@@ -231,4 +235,82 @@ async def test_generate_rate_limit_answers_busy_without_calling_the_model(monkey
         await run_generate(hass, conn, prompt="show lights")
 
     assert len(upstream.requests) == 2
-    assert conn.events == [{"type": "error", "message": BUSY_MESSAGE}]
+    (event,) = conn.events
+    assert event["message"] == BUSY_MESSAGE
+    assert event["limited"] is True
+    assert event["limits"]["left"] == 0
+
+
+# --- a public instance -------------------------------------------------------
+
+
+def public(monkeypatch, **env):
+    monkeypatch.setenv("OPENUI_DEMO_PUBLIC", "1")
+    for name, value in env.items():
+        monkeypatch.setenv(name, str(value))
+
+
+async def ask(hass, ip="203.0.113.7", **fields):
+    conn = FakeConnection(remote=ip)
+    await run_generate(hass, conn, **{"prompt": "show lights", **fields})
+    return conn.events[-1]
+
+
+async def test_public_live_is_off_by_default(monkeypatch, upstream, session):
+    configure(monkeypatch, upstream, session)
+    public(monkeypatch)
+    event = await ask(FakeHass())
+    assert event["message"] == limits.OFF_MESSAGE
+    assert event["limits"]["live"] is False
+    assert upstream.requests == []
+
+
+async def test_public_live_limits_each_ip_per_hour(monkeypatch, upstream, session):
+    configure(monkeypatch, upstream, session)
+    public(monkeypatch, OPENUI_PUBLIC_LIVE=1, OPENUI_LIMIT_PER_IP_HOUR=2)
+    hass = FakeHass()
+    hass.data["openui"] = {"prompts": {"fresh": "FRESH", "edit": "EDIT"}}
+    first = await ask(hass)
+    assert first["type"] == "done"
+    assert first["limits"]["left"] == 1
+    await ask(hass)
+    refused = await ask(hass)
+    assert refused["message"] == limits.IP_MESSAGE.format(limit=2)
+    # Another visitor still has answers.
+    assert (await ask(hass, ip="198.51.100.4"))["type"] == "done"
+    assert len(upstream.requests) == 3
+
+
+async def test_public_live_has_a_daily_cap_for_everyone(monkeypatch, upstream, session):
+    configure(monkeypatch, upstream, session)
+    public(monkeypatch, OPENUI_PUBLIC_LIVE=1, OPENUI_LIMIT_PER_DAY=2)
+    hass = FakeHass()
+    hass.data["openui"] = {"prompts": {"fresh": "FRESH", "edit": "EDIT"}}
+    for ip in ("192.0.2.1", "192.0.2.2"):
+        assert (await ask(hass, ip=ip))["type"] == "done"
+    assert (await ask(hass, ip="192.0.2.3"))["message"] == limits.DAY_MESSAGE.format(limit=2)
+
+
+async def test_public_live_caps_request_size(monkeypatch, upstream, session):
+    configure(monkeypatch, upstream, session)
+    public(monkeypatch, OPENUI_PUBLIC_LIVE=1, OPENUI_MAX_PROMPT_CHARS=10, OPENUI_MAX_REQUEST_CHARS=50)
+    hass = FakeHass()
+    assert (await ask(hass, prompt="x" * 11))["message"] == limits.PROMPT_MESSAGE.format(limit=10)
+    event = await ask(hass, prompt="add a fan", program="y" * 60)
+    assert event["message"].startswith("This screen is too large")
+    assert upstream.requests == []
+
+
+def test_limits_window_slides():
+    settings = limits.Settings(public=True, live=True, per_ip_hour=1, per_day=0, per_hour=0, max_prompt=0, max_request=0)
+    counters = limits.Counters()
+    assert limits.check(counters, settings, "a", {"prompt": "p"}, now=0) is None
+    assert limits.check(counters, settings, "a", {"prompt": "p"}, now=10) is not None
+    assert limits.check(counters, settings, "a", {"prompt": "p"}, now=limits.HOUR + 1) is None
+
+
+def test_ws_limits_reports_what_is_left(monkeypatch):
+    public(monkeypatch, OPENUI_PUBLIC_LIVE=1, OPENUI_LIMIT_PER_IP_HOUR=3)
+    hass, conn = FakeHass(), FakeConnection(remote="203.0.113.7")
+    websocket.ws_limits(hass, conn, {"id": 3, "type": "openui/limits"})
+    assert conn.result_values[3] == {"public": True, "live": True, "left": 3, "per_ip_hour": 3, "per_day": 100, "max_prompt": 400, "model": False}

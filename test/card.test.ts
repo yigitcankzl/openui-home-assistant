@@ -182,3 +182,31 @@ describe("the card", () => {
     card.remove();
   });
 });
+
+describe("live answers on a public instance", () => {
+  it("shows how many live answers are left and points at recorded answers when refused", async () => {
+    const limits = { public: true, live: true, left: 1, max_prompt: 400, model: true };
+    const hass = fakeHass({
+      ws: (message) => (message.type === "openui/limits" ? limits : null),
+      stream: (_message, emit) => emit({ type: "error", message: "You have used this hour's live answers (5).", limited: true, limits: { ...limits, left: 0 } }),
+    });
+    const card = await mount({}, hass);
+    await settle();
+    expect(card.shadowRoot!.querySelector(".badge")!.textContent).toContain("1 left");
+    expect(card.shadowRoot!.querySelector<HTMLInputElement>(".prompt-input")!.maxLength).toBe(400);
+    await card.ask("lights");
+    await settle();
+    expect(card.shadowRoot!.querySelector(".badge")!.textContent).toContain("0 left");
+    expect(card.shadowRoot!.querySelector(".demos.suggest .hint")!.textContent).toBe("Recorded answers:");
+    expect(card.shadowRoot!.querySelector(".status")!.textContent).toContain("live answers");
+    card.remove();
+  });
+
+  it("says recorded answers only when the public instance has live answers off", async () => {
+    const hass = fakeHass({ ws: (message) => (message.type === "openui/limits" ? { public: true, live: false, left: null, max_prompt: 400, model: true } : null) });
+    const card = await mount({}, hass);
+    await settle();
+    expect(card.shadowRoot!.querySelector(".badge")!.textContent).toBe("Recorded answers");
+    card.remove();
+  });
+});
