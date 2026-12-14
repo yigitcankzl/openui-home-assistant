@@ -60,6 +60,12 @@ export const treeStyles = css`
   .oui-stack-column.inline {
     gap: 12px;
   }
+  /* Dial cards scale with their width; in a full-width column they stay dial-sized. */
+  .oui-stack-column > :is(hui-thermostat-card, hui-light-card, hui-humidifier-card, hui-gauge-card, hui-alarm-panel-card),
+  .oui-screen > :is(hui-thermostat-card, hui-light-card, hui-humidifier-card, hui-gauge-card, hui-alarm-panel-card) {
+    width: 100%;
+    max-width: 420px;
+  }
   .oui-titled {
     display: flex;
     flex-direction: column;
@@ -516,6 +522,9 @@ export const treeStyles = css`
   .oui-carousel {
     position: relative;
   }
+  .oui-carousel:has(.oui-nav) .oui-track {
+    margin: 0 40px;
+  }
   .oui-track {
     display: flex;
     gap: 12px;
@@ -550,10 +559,10 @@ export const treeStyles = css`
     transform: translateY(-50%);
   }
   .oui-nav.prev {
-    left: 4px;
+    left: 0;
   }
   .oui-nav.next {
-    right: 4px;
+    right: 0;
   }
   .oui-separator.horizontal {
     height: 1px;
@@ -652,6 +661,10 @@ export const treeStyles = css`
   .oui-chart {
     display: block;
     overflow: visible;
+  }
+  /* Drawn at about its own size (600 units wide): on a wide card the text stays text-sized. */
+  .oui-chart:not(.bar1d) {
+    max-width: 680px;
   }
   .oui-chart .grid {
     stroke: var(--oui-divider);
@@ -1432,6 +1445,14 @@ export const treeStyles = css`
     font-size: var(--ha-font-size-4xl, 28px);
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
+  }
+  .oui-metric .value.pending {
+    min-width: 2.2ch;
+    align-self: flex-start;
+    border-radius: 8px;
+    background: linear-gradient(90deg, var(--oui-sunk) 0%, color-mix(in srgb, var(--oui-text) 14%, transparent) 50%, var(--oui-sunk) 100%);
+    background-size: 200% 100%;
+    animation: oui-shimmer 1.2s linear infinite;
   }
   .oui-metric.inline .value {
     font-size: var(--ha-font-size-2xl, 22px);

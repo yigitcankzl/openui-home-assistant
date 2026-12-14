@@ -111,11 +111,15 @@ export function cartesian(
     );
   }
   const band = (horizontal ? plotH : plotW) / Math.max(1, n);
-  const every = Math.max(1, Math.ceil(n / (horizontal ? 999 : Math.floor(plotW / 54))));
+  // Category labels fit their band: a label gets about 7 units a character, and when even a short
+  // label cannot fit, only every k-th one is shown.
+  const longest = Math.max(1, ...labels.map((l) => l.length));
+  const every = horizontal ? 1 : Math.max(1, Math.ceil((Math.min(longest, 10) * 7 + 8) / band));
+  const room = horizontal ? 16 : Math.max(3, Math.floor((band * every - 8) / 7));
   labels.forEach((label, i) => {
     if (i % every) return;
     const c = (horizontal ? top : left) + band * (i + 0.5);
-    const shown = label.length > 16 ? `${label.slice(0, 15)}…` : label;
+    const shown = label.length > room ? `${label.slice(0, room - 1)}…` : label;
     parts.push(
       horizontal
         ? `<text class="axis" x="${left - 6}" y="${c + 4}" text-anchor="end"><title>${t(label)}</title>${t(shown)}</text>`
