@@ -83,6 +83,8 @@ export class OpenUICard extends LitElement {
   private cancel?: () => void;
   /** The last live stream, kept for recording demos: [ms since previous chunk, text]. */
   lastStream: Recording | null = null;
+  /** Every stream of the last request: the answer, then a repair if lang-core reported errors. */
+  streams: Recording[] = [];
   /** Another component library (the conformance run uses the spec's fixture library). */
   library?: Library;
   /** Other tools for Query and Mutation (the conformance run uses the fixture's tools). */
@@ -290,13 +292,29 @@ export class OpenUICard extends LitElement {
       this.schedule();
     }, { cancelled: () => cancelled || run !== this.run });
     if (!done) return;
-    this.finish(base ? mergeStatements(base, reply) : reply);
+    const program = base ? mergeStatements(base, reply) : reply;
+    const errors = this.finish(program);
+    if (!demo.repair) return;
+    // The recorded self-heal: the answer's errors went back to the model, this is its patch.
+    this._busy = true;
+    this._status = `Fixing ${errors.length} error${errors.length === 1 ? "" : "s"}…`;
+    this.streaming = true;
+    let patch = "";
+    const healed = await replay({ ...demo, chunks: demo.repair }, (text) => {
+      patch += text;
+      this.response = `${program}\n${patch}`;
+      this.schedule();
+    }, { cancelled: () => cancelled || run !== this.run });
+    if (!healed) return;
+    this._status = "";
+    this.finish(mergeStatements(program, patch));
   }
 
   /** Ask the model. With a program on screen this is an edit: the reply is a patch. */
   async ask(prompt: string): Promise<void> {
     if (!prompt.trim() || !this._hass) return;
     const base = this.program;
+    this.streams = [];
     await this.stream({ prompt, context: homeContext(this._hass, this.allowedDomains), program: base || undefined }, base);
   }
 
@@ -330,6 +348,7 @@ export class OpenUICard extends LitElement {
       this._limited = false;
       if (limits) this._limits = limits;
       this.lastStream = { id: "live", title: request.prompt, prompt: request.prompt, source: model, chunks };
+      this.streams.push(this.lastStream);
     } catch (error) {
       if (run !== this.run) return;
       const message = error instanceof Error ? error.message : String(error);
@@ -519,35 +538,35 @@ export class OpenUICard extends LitElement {
         flex-direction: column;
         gap: 10px;
       }
-      .head {
+      :is(.prompt, .footer) .head {
         display: flex;
         align-items: center;
         gap: 8px;
       }
-      .title {
+      :is(.prompt, .footer) .title {
         font-size: var(--ha-font-size-xl, 20px);
         font-weight: var(--ha-font-weight-normal, 400);
         color: var(--primary-text-color);
         flex: 1;
       }
-      .badge {
+      :is(.prompt, .footer) .badge {
         font-size: var(--ha-font-size-s, 12px);
         padding: 2px 8px;
         border-radius: 10px;
         color: var(--secondary-text-color);
         background: var(--secondary-background-color);
       }
-      .badge.live {
+      :is(.prompt, .footer) .badge.live {
         color: var(--success-color);
         background: color-mix(in srgb, var(--success-color, #43a047) 15%, transparent);
       }
       @container style(--openui-header: large) {
-        .badge.live {
+        :is(.prompt, .footer) .badge.live {
           color: #fff;
           background: color-mix(in srgb, var(--success-color) 70%, transparent);
         }
       }
-      .ask {
+      :is(.prompt, .footer) .ask {
         display: flex;
         gap: 8px;
         align-items: center;
@@ -571,17 +590,17 @@ export class OpenUICard extends LitElement {
       .prompt-input:focus {
         border-color: var(--primary-color);
       }
-      .demos {
+      :is(.prompt, .footer) .demos {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         align-items: center;
       }
-      .hint {
+      :is(.prompt, .footer) .hint {
         color: var(--secondary-text-color);
         font-size: var(--ha-font-size-s, 12px);
       }
-      .chip {
+      :is(.prompt, .footer) .chip {
         font: inherit;
         font-size: var(--ha-font-size-s, 12px);
         height: 28px;
@@ -592,18 +611,18 @@ export class OpenUICard extends LitElement {
         color: var(--primary-text-color);
         cursor: pointer;
       }
-      .chip:hover:not(:disabled) {
+      :is(.prompt, .footer) .chip:hover:not(:disabled) {
         background: var(--secondary-background-color);
       }
-      .chip:disabled {
+      :is(.prompt, .footer) .chip:disabled {
         opacity: 0.5;
         cursor: default;
       }
-      .demos.suggest .chip {
+      :is(.prompt, .footer) .demos.suggest .chip {
         border-color: var(--primary-color);
         color: var(--primary-color);
       }
-      .status {
+      :is(.prompt, .footer) .status {
         color: var(--secondary-text-color);
         font-size: var(--ha-font-size-s, 12px);
       }
@@ -616,20 +635,20 @@ export class OpenUICard extends LitElement {
         color: var(--secondary-text-color);
         font-size: var(--ha-font-size-s, 12px);
       }
-      .counter {
+      :is(.prompt, .footer) .counter {
         font-variant-numeric: tabular-nums;
       }
-      .spacer {
+      :is(.prompt, .footer) .spacer {
         flex: 1;
       }
-      .source {
+      :is(.prompt, .footer) .source {
         width: 100%;
         order: 10;
       }
-      .source summary {
+      :is(.prompt, .footer) .source summary {
         cursor: pointer;
       }
-      .source pre {
+      :is(.prompt, .footer) .source pre {
         margin: 6px 0 0;
         padding: 10px 12px;
         max-height: 320px;
@@ -653,7 +672,7 @@ export class OpenUICard extends LitElement {
           padding: 4px 0 0;
           gap: 12px;
         }
-        .title {
+        :is(.prompt, .footer) .title {
           font-size: var(--ha-heading-card-title-font-size, 22px);
           font-weight: var(--ha-heading-card-title-font-weight, 700);
           color: var(--ha-heading-card-title-color, var(--primary-text-color));
@@ -665,13 +684,13 @@ export class OpenUICard extends LitElement {
           padding: 0 16px;
           font-size: var(--ha-font-size-l, 16px);
         }
-        .ask ha-button {
+        :is(.prompt, .footer) .ask ha-button {
           --ha-button-height: 44px;
         }
-        .hint {
+        :is(.prompt, .footer) .hint {
           display: none;
         }
-        .chip {
+        :is(.prompt, .footer) .chip {
           height: 34px;
           padding: 0 16px;
           border: none;

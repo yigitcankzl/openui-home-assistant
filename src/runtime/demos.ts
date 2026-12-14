@@ -3,6 +3,7 @@ import evening from "../../demos/evening.json";
 import whatsOn from "../../demos/whats-on.json";
 import energy from "../../demos/energy.json";
 import tour from "../../demos/tour.json";
+import eveningEdit from "../../demos/evening-edit.json";
 
 export interface Recording {
   id: string;
@@ -16,9 +17,12 @@ export interface Recording {
   base?: string;
   /** The request that produced `base`. */
   basePrompt?: string;
+  /** When lang-core reported errors in the answer, the card sent them back once: the model's
+   *  repair, a patch, recorded the same way. Replays play it after the answer. */
+  repair?: [number, string][];
 }
 
-export const DEMOS = [evening, whatsOn, energy, tour] as Recording[];
+export const DEMOS = [evening, whatsOn, energy, tour, eveningEdit] as Recording[];
 
 export const demoById = (id: string | undefined) => DEMOS.find((demo) => demo.id === id);
 
