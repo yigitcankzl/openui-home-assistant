@@ -1,16 +1,16 @@
 /**
- * The card's component library: the 12 components of the OpenUI 1.0 fixture library (same names,
- * prop order and types as spec/fixtures/1.0/library.json), plus three Home Assistant components
- * that take entity ids and render the matching built-in card.
+ * The card's component library: OpenUI's default library (react-ui 0.20.3 `openuiLibrary`, all 82
+ * components with upstream's exact signatures, generated from spec/react-ui-0.20.3) plus Home
+ * Assistant components that take entity ids and render Home Assistant's own cards.
  */
-import { createLibrary, defineAction, defineComponent, defineFunction, steps, action } from "@openuidev/lang-core";
+import { createLibrary, defineAction, defineComponent, defineFunction } from "@openuidev/lang-core";
 import type { ToolSpec } from "@openuidev/lang-core";
-import { reactive } from "@openuidev/lang-core/runtime";
 import { z } from "zod/v4";
+import { OPENUI_DEFAULT_COMPONENTS, OPENUI_DEFAULT_GROUPS } from "./openui-default.generated";
 
-const anyList = z.array(z.any());
 // The renderer owns drawing; lang-core only needs names and schemas.
 const component = null;
+const ids = z.array(z.string());
 
 export const Upper = defineFunction({
   name: "Upper",
@@ -26,138 +26,46 @@ export const CopyToClipboard = defineAction({
   params: z.object({ text: z.string() }),
 });
 
-const Stack = defineComponent({
-  name: "Stack",
-  description: "Lays out children in a column or a row",
-  props: z.object({ children: anyList, direction: z.enum(["row", "column"]).optional() }),
-  component,
-});
+// ── Home Assistant: each renders the built-in card of the same idea and stays live ──
 
-const Card = defineComponent({
-  name: "Card",
-  description: "A titled container",
-  props: z.object({ title: z.string(), children: anyList.optional() }),
-  component,
-});
+const ha = (name: string, description: string, props: z.ZodObject) => defineComponent({ name, description, props, component });
 
-const Text = defineComponent({
-  name: "Text",
-  description: "A run of text",
-  props: z.object({ text: z.string(), variant: z.enum(["body", "heading"]).optional() }),
-  component,
-});
+export const HA_COMPONENTS = [
+  ha("Metric", "The screen's answer: a labeled number, drawn like Home Assistant's entity card. The label reads on from the number.", z.object({ label: z.string(), value: z.number() })),
+  ha("Entity", "A Home Assistant entity as a tile card: name, state, and a tap to toggle or open it", z.object({ entity_id: z.string() })),
+  ha("History", "A history graph of one or more entities over the last hours (default 24)", z.object({ entity_ids: ids, hours: z.number().optional() })),
+  ha("Gauge", "A gauge card for one numeric entity, between min and max (default 0 and 100)", z.object({ entity_id: z.string(), min: z.number().optional(), max: z.number().optional() })),
+  ha("Thermostat", "The thermostat card: a dial to set a climate entity's target temperature", z.object({ entity_id: z.string() })),
+  ha("LightDial", "The light card: a big brightness dial for one light", z.object({ entity_id: z.string() })),
+  ha("Humidifier", "The humidifier card: a dial for a humidifier's target humidity", z.object({ entity_id: z.string() })),
+  ha("MediaControl", "The media control card for a media_player: artwork, title, play/pause, volume", z.object({ entity_id: z.string() })),
+  ha("Weather", "The weather forecast card for a weather entity", z.object({ entity_id: z.string(), forecast: z.enum(["daily", "hourly"]).optional() })),
+  ha("AlarmPanel", "The alarm panel card: arm and disarm an alarm_control_panel with a keypad", z.object({ entity_id: z.string() })),
+  ha("EntityButton", "A big button card that toggles one entity (a light, switch, scene or script)", z.object({ entity_id: z.string(), name: z.string().optional() })),
+  ha("Glance", "A glance card: several entities in one row, icon and state each", z.object({ entity_ids: ids, title: z.string().optional() })),
+  ha("Entities", "An entities card: a titled list of entities with their toggles and states", z.object({ entity_ids: ids, title: z.string().optional() })),
+  ha("Sensor", "A sensor card: the current value and a small graph of the last hours (default 24)", z.object({ entity_id: z.string(), hours: z.number().optional() })),
+  ha("StatisticsGraph", "A statistics graph of long-term statistics: energy per day, temperature per hour", z.object({ entity_ids: ids, period: z.enum(["5minute", "hour", "day", "week", "month"]).optional(), days: z.number().optional(), chart_type: z.enum(["line", "bar"]).optional() })),
+  ha("Statistic", "One statistic of an entity over a calendar period, e.g. the change of an energy meter today", z.object({ entity_id: z.string(), stat_type: z.enum(["change", "mean", "min", "max"]).optional(), period: z.enum(["today", "yesterday", "this_week", "last_week", "this_month"]).optional() })),
+  ha("Logbook", "A logbook card: what happened to these entities in the last hours (default 24)", z.object({ entity_ids: ids, hours: z.number().optional() })),
+  ha("AreaCard", "An area card: the area's picture or icon with its sensors and lights", z.object({ area_id: z.string() })),
+  ha("TodoList", "A to-do list card for a todo entity, with add and check off", z.object({ entity_id: z.string() })),
+  ha("Calendar", "A calendar card with the events of calendar entities", z.object({ entity_ids: ids, view: z.enum(["dayGridMonth", "dayGridDay", "listWeek"]).optional() })),
+  ha("MapCard", "A map card with the location of person, device_tracker or zone entities", z.object({ entity_ids: ids, hours: z.number().optional() })),
+];
 
-const Tag = defineComponent({
-  name: "Tag",
-  description: "A small colored label",
-  props: z.object({ text: z.string(), color: z.enum(["gray", "green", "red"]).optional() }),
-  component,
-});
-
-const Metric = defineComponent({
-  name: "Metric",
-  description: "A labeled number",
-  props: z.object({ label: z.string(), value: z.number() }),
-  component,
-});
-
-const Button = defineComponent({
-  name: "Button",
-  description: "A clickable button",
-  props: z.object({
-    label: z.string(),
-    action: action().optional(),
-    variant: z.enum(["primary", "secondary"]).optional(),
-    share: z.union([CopyToClipboard.ref, steps.OpenUrl.ref]).optional(),
-  }),
-  component,
-});
-
-const Form = defineComponent({
-  name: "Form",
-  description: "Groups its inputs under a form name",
-  props: z.object({ name: z.string(), children: anyList }),
-  component,
-});
-
-const Input = defineComponent({
-  name: "Input",
-  description: "A text field",
-  props: z.object({
-    name: z.string(),
-    placeholder: z.string().optional(),
-    value: reactive(z.string().optional()),
-    rules: z.looseObject({}).optional(),
-  }),
-  component,
-});
-
-const Select = defineComponent({
-  name: "Select",
-  description: "A dropdown",
-  props: z.object({ name: z.string(), items: anyList, value: reactive(z.string().optional()) }),
-  component,
-});
-
-const SelectItem = defineComponent({
-  name: "SelectItem",
-  description: "One option of a Select",
-  props: z.object({ value: z.string(), label: z.string() }),
-  component,
-});
-
-const Table = defineComponent({
-  name: "Table",
-  description: "A table built from columns",
-  props: z.object({ columns: anyList }),
-  component,
-});
-
-const Col = defineComponent({
-  name: "Col",
-  description: "One table column: a header and its cell values",
-  props: z.object({ label: z.string(), data: anyList.optional() }),
-  component,
-});
-
-// ── Home Assistant extension: each renders the built-in card of the same idea ──
-
-const Entity = defineComponent({
-  name: "Entity",
-  description: "A Home Assistant entity as a tile card: name, state, and a tap to toggle or open it",
-  props: z.object({ entity_id: z.string() }),
-  component,
-});
-
-const History = defineComponent({
-  name: "History",
-  description: "A history graph of one or more entities over the last hours (default 24)",
-  props: z.object({ entity_ids: z.array(z.string()), hours: z.number().optional() }),
-  component,
-});
-
-const Gauge = defineComponent({
-  name: "Gauge",
-  description: "A gauge card for one numeric entity, between min and max (default 0 and 100)",
-  props: z.object({ entity_id: z.string(), min: z.number().optional(), max: z.number().optional() }),
-  component,
-});
-
-export const FIXTURE_COMPONENTS = [Stack, Card, Text, Tag, Metric, Button, Form, Input, Select, SelectItem, Table, Col];
-export const HA_COMPONENTS = [Entity, History, Gauge];
+export const HA_NAMES = HA_COMPONENTS.map((c) => c.name);
 
 export const library = createLibrary({
-  components: [...FIXTURE_COMPONENTS, ...HA_COMPONENTS],
+  components: [...OPENUI_DEFAULT_COMPONENTS, ...HA_COMPONENTS],
   componentGroups: [
-    { name: "Layout", components: ["Stack", "Card", "Form"] },
-    { name: "Content", components: ["Text", "Tag", "Metric", "Table", "Col"] },
-    { name: "Controls", components: ["Button", "Input", "Select", "SelectItem"] },
+    ...OPENUI_DEFAULT_GROUPS,
     {
       name: "Home Assistant",
-      components: ["Entity", "History", "Gauge"],
+      components: HA_NAMES,
       notes: [
-        "Use these for real entities: they render Home Assistant's own tile, history-graph and gauge cards and update live.",
-        "Only use entity ids from the context you were given.",
+        "- These render Home Assistant's own cards and update live. Use them for real devices and sensors.",
+        "- Only use entity ids from the context you were given, domain included.",
       ],
     },
   ],
