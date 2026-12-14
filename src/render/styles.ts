@@ -84,11 +84,19 @@ export const treeStyles = css`
   .oui-compact.oui-screen {
     flex-direction: row;
     flex-wrap: wrap;
+    align-content: flex-start;
     column-gap: var(--horizontal-stack-card-gap, var(--stack-card-gap, 8px));
   }
   .oui-compact .oui-stack-column.card > *,
   .oui-compact.oui-screen > * {
     flex: 1 1 100%;
+  }
+  .oui-compact .oui-stack-column.card > :is(hui-thermostat-card, hui-light-card, hui-humidifier-card, hui-gauge-card, hui-alarm-panel-card),
+  .oui-compact.oui-screen > :is(hui-thermostat-card, hui-light-card, hui-humidifier-card, hui-gauge-card, hui-alarm-panel-card) {
+    flex: 0 1 420px;
+    align-self: flex-start;
+    /* The card's own :host height of 100% would take the whole wrapped row's height here. */
+    height: auto;
   }
   .oui-compact .oui-stack-column.card > hui-tile-card,
   .oui-compact.oui-screen > hui-tile-card,
