@@ -90,6 +90,7 @@ export class TreeRenderer {
   private errors = new Map<string, Map<string, string>>();
   /** Component types this renderer had no mapping for, in the last frame. */
   unknown: string[] = [];
+  private toMeasure: [HTMLElement, string][] = [];
   /** True while a FormControl draws its control (the control then has no label of its own). */
   labelled = false;
 
@@ -108,6 +109,9 @@ export class TreeRenderer {
   }
 
   render(tree: ElementNode | null, env: RenderEnv): FrameStats {
+    // Elements first drawn last frame have a layout now: their heights size later placeholders.
+    for (const [el, kind] of this.toMeasure) if (el.isConnected && el.offsetHeight) LEARNED.set(kind, el.offsetHeight);
+    this.toMeasure = [];
     this.env = env;
     this.next = new Map();
     this.fields = new Map();
@@ -160,20 +164,32 @@ export class TreeRenderer {
   withPending(items: unknown[], owner: ElementNode | null, prop: string): unknown[] {
     const pending = this.pending;
     const names = owner?.componentId ? pending.slots.get(owner.componentId)?.[prop] : undefined;
-    if (!names || (!pending.unresolved.size && !pending.waitingNames.size)) return items;
-    const arrived = names.filter((name) => !(name && pending.unresolved.has(name))).length;
-    if (arrived !== items.length) return items;
+    if (!names) return items;
+    // While streaming, a statement may be there but still evaluate to nothing (`table = Card(`).
+    if (!this.env.view?.isStreaming && !pending.unresolved.size && !pending.waitingNames.size && !pending.dropped.size) return items;
+    // Line the items up with the names. lang-core leaves out a statement not arrived yet, one dropped
+    // because a required prop is still null (it gets a placeholder of its own type), and one that
+    // reads a name still streaming (`answer = Me`).
+    const idOf = (item: unknown) => (isElementNode(item) ? item.statementId : undefined);
+    const later = new Set(names);
     const out: unknown[] = [];
     let k = 0;
     for (const name of names) {
-      if (name && pending.unresolved.has(name)) {
-        out.push(pendingNode(name, "pending"));
+      if (name) later.delete(name);
+      const item = items[k];
+      const id = idOf(item);
+      const left =
+        name && (pending.unresolved.has(name) || k >= items.length || (id !== name && (pending.dropped.has(name) || (id !== undefined && later.has(id)))));
+      if (left) {
+        out.push(pendingNode(name, "pending", pending.dropped.get(name)));
         continue;
       }
-      const item = items[k++];
+      k++;
       const empty = item == null || (Array.isArray(item) && item.length === 0);
       out.push(name && empty && pending.waitingNames.has(name) ? pendingNode(name, "query") : item);
     }
+    // Anything the names did not account for stays, after them.
+    out.push(...items.slice(k));
     return out;
   }
 
@@ -218,20 +234,24 @@ export class TreeRenderer {
     return this.children(this.withPending(items, node, prop), key, mode, formName);
   }
 
-  private isWaiting(node: ElementNode): boolean {
+  isWaiting(node: ElementNode): boolean {
     return Boolean(node.componentId && this.pending.waiting.has(node.componentId));
   }
 
   node(item: unknown, key: string, mode: Mode, formName: string | undefined): HTMLElement {
     if (!isElementNode(item)) return this.plainText(key, item, mode);
-    if (item.typeName === PENDING) return this.placeholder(key, str(item.props.name), str(item.props.reason), mode);
-    if (this.isWaiting(item)) return this.placeholder(key, item.componentId ?? "", "query", mode, item.typeName);
+    if (item.typeName === PENDING) return this.placeholder(key, str(item.props.name), str(item.props.reason), mode, (item.props.type as string | undefined) || undefined);
+    // A Metric draws itself with its value pending (its exact height); others hold a placeholder.
+    if (this.isWaiting(item) && item.typeName !== "Metric") return this.placeholder(key, item.componentId ?? "", "query", mode, item.typeName);
     const draw = DRAW[item.typeName];
     if (!draw) {
       this.unknown.push(item.typeName);
       return this.card(key, item, { type: "markdown", content: `Unknown component **${escapeMarkdown(item.typeName)}**` });
     }
-    return draw(this, key, item, mode, formName);
+    const el = draw(this, key, item, mode, formName);
+    const kind = heightKey(item.typeName, mode, Boolean(this.env.compact));
+    if (!LEARNED.has(kind) && !el.classList.contains("oui-skeleton")) this.toMeasure.push([el, kind]);
+    return el;
   }
 
   /** A bare string or number in a children list. */
@@ -254,7 +274,8 @@ export class TreeRenderer {
       el.setAttribute("aria-hidden", "true");
       return { el };
     });
-    const height = placeholderHeight(typeName, name, mode, Boolean(this.env.compact));
+    const learned = typeName ? LEARNED.get(heightKey(typeName, mode, Boolean(this.env.compact))) : undefined;
+    const height = learned ?? placeholderHeight(typeName, name, mode, Boolean(this.env.compact));
     const style = `${height}px`;
     if (slot.el.style.height !== style) slot.el.style.height = style;
     slot.el.dataset.reason = reason;
@@ -411,9 +432,14 @@ export class TreeRenderer {
 }
 
 /** A stand-in node for something still to come. */
-function pendingNode(name: string, reason: "pending" | "query"): ElementNode {
-  return { type: "element", typeName: PENDING, props: { name, reason }, partial: true, hasDynamicProps: false } as unknown as ElementNode;
+function pendingNode(name: string, reason: "pending" | "query", type?: string): ElementNode {
+  return { type: "element", typeName: PENDING, props: { name, reason, type }, partial: true, hasDynamicProps: false } as unknown as ElementNode;
 }
+
+/** Heights of components as drawn on this page, by type, mode and look: a placeholder for a component
+ *  of a known type takes the height the same type really had (else the table's estimate). */
+const LEARNED = new Map<string, number>();
+const heightKey = (typeName: string, mode: Mode, compact: boolean) => `${typeName}|${mode}|${compact ? "c" : ""}`;
 
 export { isActive, tileConfig } from "./ha-cards";
 export { formatNumber, sync } from "./dom";

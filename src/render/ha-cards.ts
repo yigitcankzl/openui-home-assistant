@@ -71,7 +71,10 @@ export const HA_DRAW: Record<string, Draw> = {
     slot.el.classList.toggle("hero", r.takeHero());
     const [label, value] = Array.from(slot.el.children) as HTMLElement[];
     setText(label, str(node.props.label));
-    setText(value, formatNumber(node.props.value));
+    // Reading a Query with no data yet: a shimmer where the number goes, never the query's defaults.
+    const waiting = r.isWaiting(node);
+    value.classList.toggle("pending", waiting);
+    setText(value, waiting ? "\u00a0" : formatNumber(node.props.value));
     return slot.el;
   },
   Entity: (r, key, node, mode) => {

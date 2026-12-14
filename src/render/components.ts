@@ -1359,9 +1359,11 @@ const BY_NAME: [RegExp, number, number][] = [
 
 /** How tall a placeholder should be: by the component it will be, else by its statement name. */
 export function placeholderHeight(typeName: string | undefined, name: string, mode: Mode, compact: boolean): number {
+  const base = name.replace(/\.\d+$/, "");
+  // A button row inside a card is one ha-button tall.
+  if (mode === "inline" && (typeName ? /^(Button|Buttons|IconButton)$/.test(typeName) : /actions?$|buttons?$|btns?$|cta|toolbar/i.test(base))) return 40;
   if (typeName && HA_HEIGHT[typeName]) return HA_HEIGHT[typeName][compact ? 1 : 0];
   if (typeName && TYPE_HEIGHT[typeName]) return mode === "inline" ? Math.min(TYPE_HEIGHT[typeName], 320) : TYPE_HEIGHT[typeName];
-  const base = name.replace(/\.\d+$/, "");
   for (const [pattern, normal, small] of BY_NAME) if (pattern.test(base)) return compact ? small : normal;
   return 96;
 }

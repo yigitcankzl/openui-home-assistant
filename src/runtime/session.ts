@@ -36,6 +36,9 @@ export interface Pending {
   /** Array-literal props, e.g. `Stack([a, b, Text("x")])`: the name written at each position (null
    *  for an inline expression), by component id and prop. Lets a placeholder take its slot. */
   slots: Map<string, Record<string, (string | null)[]>>;
+  /** Components lang-core left out because a required prop is still null while streaming
+   *  (`form = Form("x", buttons, …)` before `buttons` is complete), by id, with their type. */
+  dropped: Map<string, string>;
 }
 
 export interface Frame {
@@ -45,7 +48,7 @@ export interface Frame {
   pending: Pending;
 }
 
-export const NOTHING_PENDING: Pending = { unresolved: new Set(), queries: new Set(), waiting: new Set(), waitingNames: new Set(), slots: new Map() };
+export const NOTHING_PENDING: Pending = { unresolved: new Set(), queries: new Set(), waiting: new Set(), waitingNames: new Set(), slots: new Map(), dropped: new Map() };
 
 export class Session {
   readonly runtime: RendererRuntime;
@@ -103,7 +106,10 @@ export class Session {
 }
 
 const memo = new WeakMap<object, Pending>();
-const identifiers = (text: string) => text.match(/[A-Za-z_]\w*/g) ?? [];
+/** Names an expression reads: not words inside strings (even one still streaming), not `.field`,
+ *  `$state` or `@Builtin`. */
+const identifiers = (text: string) =>
+  text.replace(/"(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$)/g, '""').match(/(?<![.\w$@])[A-Za-z_]\w*/g) ?? [];
 
 /** What is still to come: unresolved references, queries without data and what reads them. */
 export function pendingOf(result: ParseResult | null, view: RendererView): Pending {
@@ -142,12 +148,19 @@ export function pendingOf(result: ParseResult | null, view: RendererView): Pendi
           named[prop] = names;
           continue;
         }
+        // An action runs on click, so a query it names (`@Run(q)`) is no reason to wait.
+        if (prop === "action") continue;
         if (source.queries.some((q) => queries.has(q)) || identifiers(source.expr).some((name) => unresolved.has(name) || waitingNames.has(name))) waiting.add(id);
       }
       if (Object.keys(named).length) slots.set(id, named);
     }
   }
-  const pending = { unresolved, queries, waiting, waitingNames, slots };
+  const dropped = new Map<string, string>();
+  for (const error of result.meta.errors ?? []) {
+    const { statementId, component } = error as { statementId?: string; component?: string };
+    if (error.code === "null-required" && statementId && component && (view.isStreaming || waiting.has(statementId))) dropped.set(statementId, component);
+  }
+  const pending = { unresolved, queries, waiting, waitingNames, slots, dropped };
   memo.set(result, pending);
   return pending;
 }

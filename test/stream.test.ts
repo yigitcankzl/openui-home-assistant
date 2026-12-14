@@ -3,6 +3,7 @@ import { Session } from "../src/runtime/session";
 import { TreeRenderer } from "../src/render/renderer";
 import { createTools } from "../src/runtime/tools";
 import { fakeHass, stubHelpers, tick } from "./fake-hass";
+import { DEMOS } from "../src/runtime/demos";
 
 const PROGRAM = `root = Stack([title, lights, Stack([kpi, temp], "row"), actions, hist])
 title = Card([CardHeader("Evening mode"), intro])
@@ -61,6 +62,22 @@ describe("streaming", () => {
     expect(reused).toBeGreaterThan(created * 3);
   });
 
+  it("never loses a slot of the root while a recorded demo streams", () => {
+    for (const demo of DEMOS.filter((d) => !d.base)) {
+      const { root, frame } = setup();
+      const program = demo.chunks.map(([, text]) => text).join("");
+      let text = "";
+      let most = 0;
+      for (const chunk of chunks(program, 5)) {
+        text += chunk;
+        frame(text, true);
+        const count = root.firstElementChild?.children.length ?? 0;
+        expect(count, `${demo.id} after ${text.length} chars`).toBeGreaterThanOrEqual(most);
+        most = Math.max(most, count);
+      }
+    }
+  });
+
   it("holds the slot of every statement still to come with a placeholder sized for it", () => {
     const { root, frame } = setup();
     frame(`root = Stack([title, chart, actions])\ntitle = CardHeader("Energy")\n`, true);
@@ -90,15 +107,17 @@ answer = Metric("lights on", @Count(lights.rows))
 tiles = Stack(@Each(lights.rows, "l", Entity(l.entity_id)), "row")
 `;
     frame(program, true);
-    // While streaming the query has not run: no "0", two skeletons where the answer and tiles go.
-    expect(root.querySelector(".oui-metric")).toBeNull();
-    expect([...root.querySelectorAll<HTMLElement>(".oui-skeleton")].map((el) => el.dataset.reason)).toEqual(["query", "query"]);
+    // While streaming the query has not run: no "0". The Metric shows its label with a shimmer for
+    // the value (its own height), the tiles a skeleton.
+    expect(root.querySelector(".oui-metric .label")!.textContent).toBe("lights on");
+    expect(root.querySelector(".oui-metric .value.pending")!.textContent).toBe("\u00a0");
+    expect([...root.querySelectorAll<HTMLElement>(".oui-skeleton")].map((el) => el.dataset.reason)).toEqual(["query"]);
     frame(program, false);
     await tick(0);
     await tick(0);
     frame(program, false);
     expect(root.querySelector(".oui-skeleton")).toBeNull();
-    expect(root.querySelector(".oui-metric .value")!.textContent).toBe("2");
+    expect(root.querySelector(".oui-metric .value:not(.pending)")!.textContent).toBe("2");
     expect(root.querySelectorAll("stub-card").length).toBe(2);
   });
 
@@ -130,6 +149,26 @@ list = @Each(q.rows, "l", Entity(l.entity_id))
     for (const text of [`root = Stack([g])\ng = Gauge("`, `root = Stack([g])\ng = Gauge("sensor.outside_temperature")\n`]) frame(text, true);
     expect(root.querySelector("hui-error-card")).toBeNull();
     expect(root.querySelector("stub-card")?.getAttribute("data-type")).toBe("gauge");
+  });
+
+  it("holds the slot of a component left out for a required prop that has not arrived", () => {
+    const { root, frame } = setup();
+    // Form's buttons is required: until `buttons` arrives lang-core drops the form from the list.
+    frame(`root = Stack([form, answer])\nform = Form("plan", buttons, [name])\nname = FormControl("Name", Input("name"))\nanswer = Metric("Lights", 2)\n`, true);
+    expect(slots(root)).toEqual(["skeleton:form", "ha-card"]);
+    expect((root.querySelector(".oui-skeleton") as HTMLElement).style.height).toBe("260px");
+    // `buttons` has started but is not complete yet: still a placeholder.
+    frame(`root = Stack([form, answer])\nform = Form("plan", buttons, [name])\nname = FormControl("Name", Input("name"))\nanswer = Metric("Lights", 2)\nbuttons = Butt`, true);
+    expect(slots(root)).toEqual(["skeleton:form", "ha-card"]);
+    frame(`root = Stack([form, answer])\nform = Form("plan", buttons, [name])\nname = FormControl("Name", Input("name"))\nanswer = Metric("Lights", 2)\nbuttons = Buttons([Button("Save")])\n`, false);
+    expect(root.querySelector(".oui-skeleton")).toBeNull();
+    expect(root.querySelector("form, .oui-form")).not.toBeNull();
+  });
+
+  it("does not hold back a button whose action runs a query", () => {
+    const { root, frame } = setup();
+    frame(`root = Stack([b, more])\nq = Query("get_states", {domain: "light"}, {rows: []})\nb = Button("Refresh", Action([@Run(q)]))\n`, true);
+    expect(root.querySelector("ha-button, button")?.textContent).toContain("Refresh");
   });
 
   it("can turn placeholders off", () => {
