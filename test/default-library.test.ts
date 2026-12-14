@@ -78,7 +78,7 @@ describe("the card's system prompt", () => {
   it("lists every upstream signature line verbatim", async () => {
     const prompt = readFileSync("src/library/system_prompt.txt", "utf8");
     for (const [name, { signature, description }] of Object.entries(upstream.components) as [string, { signature: string; description: string }][]) {
-      expect(prompt, name).toContain(`${signature} — ${description}`);
+      expect(prompt, name).toContain(description ? `${signature} — ${description}\n` : `${signature}\n`);
     }
   });
 
