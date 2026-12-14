@@ -156,13 +156,35 @@ list = @Each(q.rows, "l", Entity(l.entity_id))
     // Form's buttons is required: until `buttons` arrives lang-core drops the form from the list.
     frame(`root = Stack([form, answer])\nform = Form("plan", buttons, [name])\nname = FormControl("Name", Input("name"))\nanswer = Metric("Lights", 2)\n`, true);
     expect(slots(root)).toEqual(["skeleton:form", "ha-card"]);
-    expect((root.querySelector(".oui-skeleton") as HTMLElement).style.height).toBe("260px");
+    expect((root.querySelector(".oui-skeleton") as HTMLElement).style.height).toBe("300px");
     // `buttons` has started but is not complete yet: still a placeholder.
     frame(`root = Stack([form, answer])\nform = Form("plan", buttons, [name])\nname = FormControl("Name", Input("name"))\nanswer = Metric("Lights", 2)\nbuttons = Butt`, true);
     expect(slots(root)).toEqual(["skeleton:form", "ha-card"]);
     frame(`root = Stack([form, answer])\nform = Form("plan", buttons, [name])\nname = FormControl("Name", Input("name"))\nanswer = Metric("Lights", 2)\nbuttons = Buttons([Button("Save")])\n`, false);
     expect(root.querySelector(".oui-skeleton")).toBeNull();
     expect(root.querySelector("form, .oui-form")).not.toBeNull();
+  });
+
+  it("keeps a placeholder's height on what replaced it until the stream ends", () => {
+    const { root, frame } = setup();
+    frame(`root = Stack([note, more])\n`, true);
+    const placeholder = root.querySelector<HTMLElement>(".oui-skeleton")!;
+    const program = `root = Stack([note, more])\nnote = TextContent("Short")\nmore = TextContent("x")\n`;
+    frame(program, true);
+    const held = root.firstElementChild!.firstElementChild as HTMLElement;
+    expect(held.classList.contains("oui-skeleton")).toBe(false);
+    expect(held.style.minHeight).toBe(placeholder.style.height);
+    frame(program, false);
+    expect(held.style.minHeight).toBe("");
+  });
+
+  it("stops waiting for a statement that never arrived once the stream ends", () => {
+    const { root, frame } = setup();
+    const program = `root = Stack([note, climate])\nnote = TextContent("Evening")\n`;
+    frame(program, true);
+    expect(slots(root)).toEqual(["stub-card", "skeleton:climate"]);
+    frame(program, false);
+    expect(root.querySelector(".oui-skeleton")).toBeNull();
   });
 
   it("does not hold back a button whose action runs a query", () => {

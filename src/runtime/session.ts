@@ -105,7 +105,8 @@ export class Session {
   }
 }
 
-const memo = new WeakMap<object, Pending>();
+/** By parse result, one for streaming frames and one for settled ones (they wait on different things). */
+const memos = [new WeakMap<object, Pending>(), new WeakMap<object, Pending>()];
 /** Names an expression reads: not words inside strings (even one still streaming), not `.field`,
  *  `$state` or `@Builtin`. */
 const identifiers = (text: string) =>
@@ -120,9 +121,12 @@ export function pendingOf(result: ParseResult | null, view: RendererView): Pendi
     const firstLoad = snapshot.__openui_loading.includes(statementId) && !snapshot.__openui_refetching.includes(statementId);
     if (view.isStreaming || !(statementId in snapshot) || firstLoad) queries.add(statementId);
   }
+  const memo = memos[view.isStreaming ? 0 : 1];
   const cached = memo.get(result);
   if (cached && same(cached.queries, queries)) return cached;
   const unresolved = new Set(result.meta.unresolved);
+  // Once the stream has ended, a name that never arrived will not: nothing waits for it.
+  const toCome = view.isStreaming ? unresolved : new Set<string>();
   const waiting = new Set<string>();
   const waitingNames = new Set<string>();
   const slots = new Map<string, Record<string, (string | null)[]>>();
@@ -133,7 +137,7 @@ export function pendingOf(result: ParseResult | null, view: RendererView): Pendi
     for (let grew = true; grew; ) {
       grew = false;
       for (const [name, text] of formulas) {
-        if (!waitingNames.has(name) && identifiers(text).some((id) => queries.has(id) || waitingNames.has(id) || unresolved.has(id))) {
+        if (!waitingNames.has(name) && identifiers(text).some((id) => queries.has(id) || waitingNames.has(id) || toCome.has(id))) {
           waitingNames.add(name);
           grew = true;
         }
@@ -150,7 +154,7 @@ export function pendingOf(result: ParseResult | null, view: RendererView): Pendi
         }
         // An action runs on click, so a query it names (`@Run(q)`) is no reason to wait.
         if (prop === "action") continue;
-        if (source.queries.some((q) => queries.has(q)) || identifiers(source.expr).some((name) => unresolved.has(name) || waitingNames.has(name))) waiting.add(id);
+        if (source.queries.some((q) => queries.has(q)) || identifiers(source.expr).some((name) => toCome.has(name) || waitingNames.has(name))) waiting.add(id);
       }
       if (Object.keys(named).length) slots.set(id, named);
     }

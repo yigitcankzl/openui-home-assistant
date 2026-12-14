@@ -91,6 +91,7 @@ export class TreeRenderer {
   /** Component types this renderer had no mapping for, in the last frame. */
   unknown: string[] = [];
   private toMeasure: [HTMLElement, string][] = [];
+  private held = new Set<HTMLElement>();
   /** True while a FormControl draws its control (the control then has no label of its own). */
   labelled = false;
 
@@ -110,8 +111,12 @@ export class TreeRenderer {
 
   render(tree: ElementNode | null, env: RenderEnv): FrameStats {
     // Elements first drawn last frame have a layout now: their heights size later placeholders.
-    for (const [el, kind] of this.toMeasure) if (el.isConnected && el.offsetHeight) LEARNED.set(kind, el.offsetHeight);
+    for (const [el, kind] of this.toMeasure) if (el.isConnected && el.offsetHeight && !el.style.minHeight) LEARNED.set(kind, el.offsetHeight);
     this.toMeasure = [];
+    if (!env.view?.isStreaming) {
+      for (const el of this.held) el.style.minHeight = "";
+      this.held.clear();
+    }
     this.env = env;
     this.next = new Map();
     this.fields = new Map();
@@ -148,7 +153,8 @@ export class TreeRenderer {
 
   /** A child key that stays the same across frames, unique within this frame. */
   private key(parent: string, child: unknown, index: number): string {
-    const id = isElementNode(child) ? (child.typeName === PENDING ? `~${index}` : (child.componentId ?? `${child.typeName}${index}`)) : `#${index}`;
+    // A placeholder is keyed by its statement's name, like the component that replaces it.
+    const id = isElementNode(child) ? (child.typeName === PENDING ? str(child.props.name) || `~${index}` : (child.componentId ?? `${child.typeName}${index}`)) : `#${index}`;
     let key = `${parent}/${id}`;
     for (let n = 2; this.next.has(key); n++) key = `${parent}/${id}~${n}`;
     return key;
@@ -166,7 +172,8 @@ export class TreeRenderer {
     const names = owner?.componentId ? pending.slots.get(owner.componentId)?.[prop] : undefined;
     if (!names) return items;
     // While streaming, a statement may be there but still evaluate to nothing (`table = Card(`).
-    if (!this.env.view?.isStreaming && !pending.unresolved.size && !pending.waitingNames.size && !pending.dropped.size) return items;
+    const streaming = Boolean(this.env.view?.isStreaming);
+    if (!streaming && !pending.waitingNames.size && !pending.dropped.size) return items;
     // Line the items up with the names. lang-core leaves out a statement not arrived yet, one dropped
     // because a required prop is still null (it gets a placeholder of its own type), and one that
     // reads a name still streaming (`answer = Me`).
@@ -181,7 +188,8 @@ export class TreeRenderer {
       const left =
         name && (pending.unresolved.has(name) || k >= items.length || (id !== name && (pending.dropped.has(name) || (id !== undefined && later.has(id)))));
       if (left) {
-        out.push(pendingNode(name, "pending", pending.dropped.get(name)));
+        // After the stream, a statement that never arrived is left out (spec 4.5), not awaited.
+        if (streaming) out.push(pendingNode(name, "pending", pending.dropped.get(name)));
         continue;
       }
       k++;
@@ -248,7 +256,14 @@ export class TreeRenderer {
       this.unknown.push(item.typeName);
       return this.card(key, item, { type: "markdown", content: `Unknown component **${escapeMarkdown(item.typeName)}**` });
     }
+    const was = this.slots.get(key);
     const el = draw(this, key, item, mode, formName);
+    // Arrived shorter than its placeholder: keep the placeholder's height until the stream ends, so
+    // what is below does not move up mid-stream. The screen settles once, after the last chunk.
+    if (this.env.view?.isStreaming && was?.kind === "placeholder" && was.el !== el && was.el.style.height) {
+      el.style.minHeight = was.el.style.height;
+      this.held.add(el);
+    }
     const kind = heightKey(item.typeName, mode, Boolean(this.env.compact));
     if (!LEARNED.has(kind) && !el.classList.contains("oui-skeleton")) this.toMeasure.push([el, kind]);
     return el;
