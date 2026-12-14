@@ -81,7 +81,7 @@ const LEVEL1 = ({ id, expected, statements }) => {
 const STATE = (keys) => Object.fromEntries(keys.map((k) => [k, JSON.parse(JSON.stringify(window.__card.frame.view.store.get(k) ?? null))]));
 
 (async () => {
-  const browser = await chromium.launch({ args: ["--mute-audio"] });
+  const browser = await chromium.launch({ headless: true, args: ["--mute-audio"], executablePath: process.env.CHROMIUM || undefined });
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   page.on("pageerror", (e) => console.error("page error:", e.message));
   let mode;
